@@ -1,9 +1,13 @@
 package com.escribe.diario
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
@@ -53,6 +57,34 @@ class BlockerService : AccessibilityService() {
     companion object {
         /** Si el servicio está corriendo en este proceso (Ajustes lo muestra como «Funcionando»). */
         @Volatile var connected = false
+
+        /**
+         * Si el bloqueo está activado en Accesibilidad pero el sistema lo dejó «No funciona» (pasa cuando matan
+         * el proceso), lo apaga y lo vuelve a prender, igual que hacerlo a mano. Solo funciona si se dio una vez
+         * el permiso por adb: `adb shell pm grant com.soseol.app android.permission.WRITE_SECURE_SETTINGS`.
+         */
+        fun revive(ctx: Context) {
+            if (connected || ctx.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") !=
+                PackageManager.PERMISSION_GRANTED) return
+            val me = ComponentName(ctx, BlockerService::class.java).flattenToString()
+            val key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            val cr = ctx.contentResolver
+            val list = (Settings.Secure.getString(cr, key) ?: "").split(':').filter { it.isNotBlank() }
+            val mine = list.filter { ComponentName.unflattenFromString(it)?.packageName == ctx.packageName }
+            if (mine.isEmpty()) return  // no está activado: eso lo decide la persona, no se prende solo
+            runCatching {
+                Log.d("Bloqueo", "reactivando el servicio")
+                Settings.Secure.putString(cr, key, (list - mine.toSet()).joinToString(":"))
+                // Con una pausa, para que el sistema vea el «apagado» y olvide que estaba caído.
+                Handler(Looper.getMainLooper()).postDelayed({
+                    runCatching {
+                        val now = (Settings.Secure.getString(cr, key) ?: "").split(':').filter { it.isNotBlank() }
+                        Settings.Secure.putString(cr, key, (now + me).distinct().joinToString(":"))
+                        Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+                    }
+                }, 600)
+            }
+        }
     }
     override fun onInterrupt() {}
 }

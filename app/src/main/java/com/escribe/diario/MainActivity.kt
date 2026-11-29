@@ -66,6 +66,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    override fun onResume() {
+        super.onResume()
+        // Un momento después de abrir: si el sistema iba a reconectar el bloqueo por su cuenta, ya lo hizo.
+        window.decorView.postDelayed({ BlockerService.revive(this) }, 1500)
+    }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         blockedMsg = intent.getBooleanExtra("blocked", false)

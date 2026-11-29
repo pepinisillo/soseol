@@ -74,3 +74,11 @@ adb shell dumpsys deviceidle whitelist +com.soseol.app          # sin límite de
 adb shell cmd appops set com.soseol.app RUN_ANY_IN_BACKGROUND allow
 adb shell cmd appops set com.soseol.app 10008 allow             # inicio automático de Xiaomi
 ```
+
+Si aun así a veces sale **No funciona** en Accesibilidad, dale a soseol permiso de reactivarse sola (una sola vez; se conserva al actualizar la app, se pierde si la desinstalas):
+
+```bash
+adb shell pm grant com.soseol.app android.permission.WRITE_SECURE_SETTINGS
+```
+
+Con eso, cada vez que abres soseol, si el bloqueo está activado pero caído, lo apaga y lo vuelve a prender por ti.
