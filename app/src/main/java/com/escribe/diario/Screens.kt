@@ -4,6 +4,7 @@ import android.content.Intent
 import android.widget.Toast
 import android.content.pm.PackageManager
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -284,15 +285,17 @@ fun HomeScreen(store: Store, prompt: Prompt?, busy: Boolean, blocked: Boolean, t
  * en vez de una nueva; en ese caso no toca el borrador.
  */
 @Composable
-fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onSaved: () -> Unit, onBack: () -> Unit, editing: Entry? = null) {
+fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onComplete: () -> Unit, onBack: () -> Unit, editing: Entry? = null) {
     val ctx = LocalContext.current
     val min = store.minWords; val max = store.maxWords
     var text by remember { mutableStateOf(editing?.body ?: store.draft) }
     var cover by remember { mutableStateOf(if (editing != null) editing.cover else store.draftCover) }
     var celebrate by remember { mutableStateOf(false) }
     val words = wordCount(text)
-    // Si ya contaba como terminada al abrirla; para saber si al guardar hay que celebrar.
-    val startedComplete = remember { editing?.complete ?: false }
+    // La historia en la que se va guardando: la que se abrió para editar, o la nueva en cuanto tiene una palabra.
+    var entryId by remember { mutableStateOf(editing?.id) }
+    // Si ya contaba como terminada; se celebra solo la primera vez que llega al mínimo.
+    var complete by remember { mutableStateOf(editing?.complete ?: false) }
 
     // Cronómetro: solo corre con el cursor en el recuadro y la app en pantalla (se pausa al salir o apagar la pantalla).
     var seconds by remember { mutableLongStateOf(editing?.seconds ?: store.draftSeconds) }
@@ -302,29 +305,47 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onS
     LaunchedEffect(focused && resumed) {
         while (focused && resumed) {
             delay(1000); seconds++
-            if (editing == null) store.draftSeconds = seconds
+            if (entryId == null) store.draftSeconds = seconds
         }
     }
 
-    // Autoguardado: una historia nueva se guarda como borrador con cada cambio; una que se está editando,
-    // en la historia misma, un momento después de dejar de teclear y al salir de la pantalla.
+    val isCustom = editing?.custom ?: (custom != null)
+    val title = editing?.title ?: custom?.first ?: prompt.title
+    val language = editing?.language ?: if (custom == null) prompt.language else ""
+    val theme = editing?.theme ?: custom?.second ?: prompt.theme
+
+    // No hay botón de guardar: con la primera palabra se vuelve historia y de ahí se guarda sola un momento
+    // después de dejar de teclear y al salir. Al llegar al mínimo cuenta para hoy (desbloquea las apps) y se celebra.
     fun persist(body: String = text, c: String? = cover) {
-        if (editing == null) { store.draft = body; store.draftCover = c } else store.autosaveEntry(editing.id, body.trim(), c, seconds)
+        val id = entryId
+        if (id == null) {
+            if (wordCount(body) == 0) { store.draft = body; store.draftCover = c; return }
+            val newId = System.currentTimeMillis()
+            store.addEntry(title, language, theme, body.trim(), c, isCustom, id = newId, seconds = seconds)
+            entryId = newId
+        } else if (editing == null && wordCount(body) == 0) {
+            // Si se borra todo lo de una historia recién empezada, vuelve a ser borrador.
+            store.delete(id); entryId = null; store.draft = body; store.draftCover = c; return
+        }
+        val e = store.updateEntry(entryId!!, body.trim(), c, seconds) ?: return
+        if (e.complete && !complete) { complete = true; celebrate = true; onComplete() }
     }
-    LaunchedEffect(text) { if (editing != null) delay(800); persist() }
+    LaunchedEffect(text) { if (entryId != null) delay(800); persist() }
+    // Al salir se guarda antes de cambiar de pantalla, para que Inicio e Historial ya vean lo último.
+    val leave = { persist(); onBack() }
+    BackHandler(onBack = leave)
     val latest by rememberUpdatedState(text to cover)
-    DisposableEffect(Unit) { onDispose { if (editing != null) persist(latest.first, latest.second) } }
+    DisposableEffect(Unit) { onDispose {
+        persist(latest.first, latest.second)
+        if (entryId != null && !complete) Toast.makeText(ctx, "Guardada sin terminar: no cuenta para hoy hasta llegar a " +
+            "${store.minWords} palabras.", Toast.LENGTH_LONG).show()
+    } }
 
     // La portada se guarda en cuanto se elige o se quita.
     fun setCover(c: String?) { Covers.delete(cover); cover = c; persist(c = c) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) Covers.import(ctx, uri)?.let { setCover(it) }
     }
-    val isCustom = editing?.custom ?: (custom != null)
-    val title = editing?.title ?: custom?.first ?: prompt.title
-    val language = editing?.language ?: if (custom == null) prompt.language else ""
-    val theme = editing?.theme ?: custom?.second ?: prompt.theme
-
     val pickCover = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     // Con portada, arriba queda oscuro: los íconos de la hora y la batería se ponen blancos; al salir vuelven a negros.
     val view = LocalView.current
@@ -345,7 +366,7 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onS
     }
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RoundIcon(Icons.Rounded.ArrowBack, onBack)
+            RoundIcon(Icons.Rounded.ArrowBack, leave)
             Spacer(Modifier.weight(1f))
             if (cover == null) Pill("Portada", pickCover, bg = C.Soft, fg = C.Ink, height = 36.dp, hPad = 14.dp, textSize = 13, icon = Icons.Rounded.Add)
             else {
@@ -381,7 +402,7 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onS
                     inner()
                 })
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = line)
-            // Barra compacta estilo Twitter: estado · anillo · Guardar
+            // Barra compacta estilo Twitter: estado · anillo · contador
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text(when {
@@ -397,32 +418,13 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onS
                 Ring(words, min, max, dark)
                 Spacer(Modifier.width(6.dp))
                 Text("$words/$max", color = muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Box(Modifier.padding(horizontal = 12.dp).width(1.dp).height(24.dp).background(line))
-                // Se puede guardar desde una palabra para no perder el reto; si no llega al mínimo, queda «sin terminar».
-                Pill("Guardar", {
-                    val wasComplete = startedComplete
-                    val complete = if (editing != null) {
-                        store.updateEntry(editing.id, text.trim(), cover, seconds)?.complete ?: false
-                    } else {
-                        store.addEntry(title, language, theme, text.trim(), cover, isCustom, seconds = seconds)
-                        words >= min
-                    }
-                    when {
-                        complete && !wasComplete -> celebrate = true
-                        else -> {
-                            Toast.makeText(ctx, if (complete) "Cambios guardados." else
-                                "Guardada sin terminar: no cuenta para hoy hasta llegar a $min palabras.", Toast.LENGTH_LONG).show()
-                            onSaved()
-                        }
-                    }
-                }, enabled = words >= 1, height = 36.dp, hPad = 18.dp, textSize = 14,
-                    bg = if (dark) C.Lila else C.Fill, fg = if (dark) C.OnLila else C.OnFill)
             }
         }
     }
     }
 
-    if (celebrate) Celebrate(words, store.streak()) { celebrate = false; onSaved() }
+    // Al cerrar la celebración se sigue escribiendo: puede llegar hasta el máximo si quiere.
+    if (celebrate) Celebrate(words, store.streak()) { celebrate = false }
 }
 
 /** Anillo pequeño como el de Twitter: crece y muestra lo que queda al acercarse al límite. */

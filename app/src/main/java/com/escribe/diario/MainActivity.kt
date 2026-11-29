@@ -138,16 +138,16 @@ fun App(blocked: Boolean, dismissBlocked: () -> Unit) {
 
     LaunchedEffect(Unit) { if (prompt == null && Prompts.available(ctx, store)) generate() }
     BackHandler(writing || reading != null || tab != Tab.HOME) {
-        when { writing -> { writing = false; editing = null }; reading != null -> reading = null; else -> tab = Tab.HOME }
+        when { writing -> { tick++; writing = false; editing = null }; reading != null -> reading = null; else -> tab = Tab.HOME }
     }
 
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         when {
             writing -> Box {   // los márgenes de las barras los pone WriteScreen: la portada llena toda la pantalla
-                // Al guardar, vuelve a donde estaba: a la historia si se editó desde ahí, o al inicio.
+                // Se guarda sola; al salir vuelve a donde estaba: a la historia si se editó desde ahí, o al inicio.
                 WriteScreen(store, prompt ?: Prompt("", "", "", ""), custom,
-                    onSaved = { tick++; dismissBlocked(); writing = false; editing = null; if (reading == null) tab = Tab.HOME },
-                    onBack = { writing = false; editing = null }, editing = editing?.let { store.entry(it) })
+                    onComplete = { dismissBlocked() },
+                    onBack = { tick++; writing = false; editing = null }, editing = editing?.let { store.entry(it) })
             }
             reading != null -> ReadScreen(store, reading!!, onBack = { reading = null }, onChanged = { tick++ },
                 onEdit = { editing = it; writing = true }, tick = tick)
