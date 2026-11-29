@@ -1,6 +1,5 @@
 package com.escribe.diario
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -35,11 +33,10 @@ import androidx.compose.ui.unit.sp
 
 /**
  * «Tu musa»: gustos, qué tipos de reto salen y de dónde, y las instrucciones que recibe la IA.
- * Se abre desde Ajustes. Nada se guarda hasta tocar «Guardar».
+ * Se abre desde Ajustes. Todo se guarda en cuanto cambia.
  */
 @Composable
 fun MusaScreen(store: Store, onBack: () -> Unit) {
-    val ctx = LocalContext.current
     var likes by remember { mutableStateOf(store.interests) }
     var off by remember { mutableStateOf(store.kindsOff) }
     val origins = remember { mutableStateMapOf<String, String>().apply { PromptText.kinds.forEach { put(it, store.origin(it)) } } }
@@ -58,7 +55,7 @@ fun MusaScreen(store: Store, onBack: () -> Unit) {
 
         Section("Tus gustos") {
             Text("Lo que escribas aquí decide de qué van tus retos.", color = C.Muted, fontSize = 13.sp)
-            LineField(likes, { likes = it }, "Ej.: fanfics de mi fandom, misterio, humor", singleLine = false)
+            LineField(likes, { likes = it; store.interests = it.trim() }, "Ej.: fanfics de mi fandom, misterio, humor", singleLine = false)
             if (likes.isBlank()) Text("Vacío: la musa te dará ${PromptText.NO_LIKES}.", color = C.LilaDeep, fontSize = 12.sp)
         }
 
@@ -77,14 +74,15 @@ fun MusaScreen(store: Store, onBack: () -> Unit) {
                         Text(k.desc, color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp)
                     }
                     Spacer(Modifier.width(10.dp))
-                    Switch(on, { off = if (it) off - k.id else off + k.id }, enabled = !last,
+                    Switch(on, { off = if (it) off - k.id else off + k.id; store.kindsOff = off }, enabled = !last,
                         colors = switchColors())
                 }
                 if (on) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Origen", Modifier.weight(1f), color = C.Muted, fontSize = 13.sp)
                     Segmented(listOf("lista" to "Lista", "musa" to "Musa"), origins[k.id] ?: k.origin) { o ->
                         // En los tipos de palabras, la musa tiene contras: antes de cambiar se avisa.
-                        if (o == "musa" && k.id in WORD_KINDS && origins[k.id] != "musa") askMusa = k.id else origins[k.id] = o
+                        if (o == "musa" && k.id in WORD_KINDS && origins[k.id] != "musa") askMusa = k.id
+                        else { origins[k.id] = o; store.setOrigin(k.id, o) }
                     }
                 }
             }
@@ -104,10 +102,10 @@ fun MusaScreen(store: Store, onBack: () -> Unit) {
                 Icon(if (advanced) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = C.Muted)
             }
             if (advanced) {
-                LineField(instructions, { instructions = it }, "Instrucciones", singleLine = false)
+                LineField(instructions, { instructions = it; saveInstructions(store, it) }, "Instrucciones", singleLine = false)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Si lo dejas vacío se usa el predeterminado.", Modifier.weight(1f), color = C.Muted, fontSize = 11.sp)
-                    Row(Modifier.clip(RoundedCornerShape(50)).clickable { instructions = PromptText.DEFAULT_INSTRUCTIONS }
+                    Row(Modifier.clip(RoundedCornerShape(50)).clickable { instructions = PromptText.DEFAULT_INSTRUCTIONS; saveInstructions(store, instructions) }
                         .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Refresh, null, tint = C.LilaDeep, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -126,18 +124,13 @@ fun MusaScreen(store: Store, onBack: () -> Unit) {
             }
         }
 
-        askMusa?.let { k -> MusaWordsDialog(onUse = { origins[k] = "musa"; askMusa = null }, onKeep = { askMusa = null }) }
-
-        Pill("Guardar", {
-            store.interests = likes.trim()
-            store.kindsOff = off
-            origins.forEach { (k, o) -> store.setOrigin(k, o) }
-            // Si quedó igual al de fábrica se guarda vacío, para que siga al de fábrica si algún día cambia.
-            store.musaInstructions = instructions.trim().takeIf { it != PromptText.DEFAULT_INSTRUCTIONS } ?: ""
-            Toast.makeText(ctx, "Tu musa quedó guardada.", Toast.LENGTH_SHORT).show()
-            onBack()
-        }, Modifier.fillMaxWidth())
+        askMusa?.let { k -> MusaWordsDialog(onUse = { origins[k] = "musa"; store.setOrigin(k, "musa"); askMusa = null }, onKeep = { askMusa = null }) }
     }
+}
+
+/** Si quedó igual al de fábrica se guarda vacío, para que siga al de fábrica si algún día cambia. */
+private fun saveInstructions(store: Store, text: String) {
+    store.musaInstructions = text.trim().takeIf { it != PromptText.DEFAULT_INSTRUCTIONS } ?: ""
 }
 
 /** Tipos de reto que son palabras: por defecto salen de la lista y pasarlos a «Musa» pide confirmar. */

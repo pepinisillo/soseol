@@ -162,7 +162,7 @@ fun App(blocked: Boolean, dismissBlocked: () -> Unit) {
                             onList = { fromList() },
                             onContinue = { editing = it; custom = null; writing = true })
                         Tab.HISTORY -> HistoryScreen(store, tick) { reading = it }
-                        Tab.SETTINGS -> SettingsScreen(store, tick, onDownload = { download(it) }) { tick++; tab = Tab.HOME }
+                        Tab.SETTINGS -> SettingsScreen(store, tick, onDownload = { download(it) }) { tick++ }
                     }
                 }
                 BottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }

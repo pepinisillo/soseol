@@ -608,8 +608,9 @@ fun OutlinePill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
     }
 
+/** Todo se guarda en cuanto cambia: no hay botón de guardar. */
 @Composable
-fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit = {}, onSaved: () -> Unit) {
+fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit = {}, onChanged: () -> Unit = {}) {
     val ctx = LocalContext.current
     var min by remember { mutableStateOf(store.minWords.toString()) }
     var max by remember { mutableStateOf(store.maxWords.toString()) }
@@ -626,7 +627,6 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
     var chosen by remember { mutableStateOf(store.modelId) }
     var refresh by remember { mutableIntStateOf(0) }
 
-    // Las apps se guardan en cuanto se marcan, sin esperar al botón Guardar.
     if (pickApps) { AppPicker(blocked, { blocked = it; store.blockedApps = it }) { pickApps = false }; return }
     if (musa) { MusaScreen(store) { musa = false }; return }
 
@@ -635,17 +635,24 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
         H("Ajustes", 32)
         Section("Tu meta diaria") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LineField(min, { min = it }, "Mínimo", Modifier.weight(1f), number = true)
-                LineField(max, { max = it }, "Máximo", Modifier.weight(1f), number = true)
+                // Campo vacío o a medio escribir: se queda lo último que sí era un número.
+                LineField(min, { min = it; it.toIntOrNull()?.let { n ->
+                    store.minWords = n.coerceAtLeast(1)
+                    store.maxWords = (max.toIntOrNull() ?: store.maxWords).coerceAtLeast(store.minWords); onChanged()
+                } }, "Mínimo", Modifier.weight(1f), number = true)
+                LineField(max, { max = it; it.toIntOrNull()?.let { n ->
+                    store.maxWords = n.coerceAtLeast(store.minWords); onChanged()
+                } }, "Máximo", Modifier.weight(1f), number = true)
             }
             Text("palabras por historia", color = C.Muted, fontSize = 13.sp)
         }
         Section("Bloqueo de apps", onInfo = { blockerInfo = true }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Bloquear si no he escrito", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                Switch(blocker, { blocker = it }, colors = switchColors())
+                Switch(blocker, { blocker = it; store.blockerOn = it }, colors = switchColors())
             }
-            LineField(hour, { hour = it }, "Desde la hora (0-23)", number = true)
+            LineField(hour, { hour = it; it.toIntOrNull()?.let { h -> store.cutoffHour = h.coerceIn(0, 23) } },
+                "Desde la hora (0-23)", number = true)
             OutlinePill("Elegir apps (${blocked.size})", { pickApps = true })
             // Si está conectado de verdad (no solo activado): Xiaomi y otros lo desconectan al limpiar recientes.
             val running = remember(refresh) { blockerRunning(ctx) }
@@ -680,11 +687,11 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
                     Text("Usar Claude", fontWeight = FontWeight.SemiBold)
                     Text("Más preciso, necesita internet y API key", color = C.Muted, fontSize = 12.sp)
                 }
-                Switch(useClaude, { useClaude = it }, colors = switchColors())
+                Switch(useClaude, { useClaude = it; store.useClaude = it }, colors = switchColors())
             }
             if (useClaude) {
-                LineField(key, { key = it }, "API key de Anthropic")
-                LineField(model, { model = it }, "Modelo")
+                LineField(key, { key = it; store.apiKey = it }, "API key de Anthropic")
+                LineField(model, { model = it; if (it.isNotBlank()) store.model = it }, "Modelo")
                 if (key.isBlank()) Text("Sin API key se usa la musa del teléfono.", color = C.Muted, fontSize = 12.sp)
             }
             HorizontalDivider(color = C.Line)
@@ -692,7 +699,6 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
             SettingRow("Tu musa", "gustos, retos e instrucciones") { musa = true }
         }
         Section("Apariencia") {
-            // Se aplica al momento, sin esperar a «Guardar cambios».
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Tema", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Segmented(listOf("claro" to "Claro", "oscuro" to "Oscuro", "sistema" to "Sistema"), C.mode) {
@@ -703,18 +709,9 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
         Section("Al escribir") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Recuadro oscuro al escribir", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                Switch(darkWriter, { darkWriter = it }, colors = switchColors())
+                Switch(darkWriter, { darkWriter = it; store.darkWriter = it }, colors = switchColors())
             }
         }
-        Pill("Guardar cambios", {
-            val mn = min.toIntOrNull()?.coerceAtLeast(1) ?: 200
-            store.minWords = mn
-            store.maxWords = (max.toIntOrNull() ?: 400).coerceAtLeast(mn)
-            store.cutoffHour = (hour.toIntOrNull() ?: 17).coerceIn(0, 23)
-            store.blockerOn = blocker; store.apiKey = key; store.model = model; store.blockedApps = blocked
-            store.useClaude = useClaude; store.darkWriter = darkWriter
-            onSaved()
-        }, Modifier.fillMaxWidth())
     }
 }
 
