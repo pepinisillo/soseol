@@ -135,8 +135,8 @@ Había practicado mil formas de decirlo, pero ahora, bajo ese temblor dorado de 
         MusaScreen(store) {}
     } }
 
-    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
-    @Test fun g2_ajustes_claude() { seed(true); store.useClaude = true; shot("7b_ajustes_con_claude") {
+    @Config(qualifiers = "w411dp-h1750dp-xxhdpi")
+    @Test fun g2_ajustes_claude() { seed(true); store.useOnline = true; shot("7b_ajustes_con_claude") {
         SettingsScreen(store) {}
     } }
 

@@ -148,7 +148,7 @@ private fun MusaWordsDialog(onUse: () -> Unit, onKeep: () -> Unit) = AlertDialog
                 "dio palabras que no existen o mal escritas en casi la mitad de las veces en coreano y japonés; la 12B se " +
                 "confundió poco, pero repetía mucho las mismas (como Komorebi).", fontSize = 14.sp)
             Text("• Tarda más: unos segundos con la E4B y casi un minuto con la 12B.", fontSize = 14.sp)
-            Text("• Con Claude se equivoca mucho menos, pero necesita internet y tu API key.", fontSize = 14.sp)
+            Text("• Con una IA en línea (Claude, ChatGPT, Gemini…) se equivoca mucho menos, pero necesita internet y tu API key.", fontSize = 14.sp)
             Text("• Nada que ya usaste en una historia se repite: si la musa propone algo repetido, se le pide otra cosa " +
                 "y la espera puede ser el doble.", fontSize = 14.sp)
         }

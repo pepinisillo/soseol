@@ -51,6 +51,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -62,6 +64,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -618,13 +621,11 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
     var max by remember { mutableStateOf(store.maxWords.toString()) }
     var hour by remember { mutableStateOf(store.cutoffHour.toString()) }
     var blocker by remember { mutableStateOf(store.blockerOn) }
-    var key by remember { mutableStateOf(store.apiKey) }
-    var model by remember { mutableStateOf(store.model) }
     var musa by remember { mutableStateOf(false) }
     var blocked by remember { mutableStateOf(store.blockedApps) }
     var pickApps by remember { mutableStateOf(false) }
     var blockerInfo by remember { mutableStateOf(false) }
-    var useClaude by remember { mutableStateOf(store.useClaude) }
+    var useOnline by remember { mutableStateOf(store.useOnline) }
     var darkWriter by remember { mutableStateOf(store.darkWriter) }
     var chosen by remember { mutableStateOf(store.modelId) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -686,16 +687,12 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
             HorizontalDivider(color = C.Line)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Usar Claude", fontWeight = FontWeight.SemiBold)
+                    Text("Usar IA en línea", fontWeight = FontWeight.SemiBold)
                     Text("Más preciso, necesita internet y API key", color = C.Muted, fontSize = 12.sp)
                 }
-                Switch(useClaude, { useClaude = it; store.useClaude = it }, colors = switchColors())
+                Switch(useOnline, { useOnline = it; store.useOnline = it }, colors = switchColors())
             }
-            if (useClaude) {
-                LineField(key, { key = it; store.apiKey = it }, "API key de Anthropic")
-                LineField(model, { model = it; if (it.isNotBlank()) store.model = it }, "Modelo")
-                if (key.isBlank()) Text("Sin API key se usa la musa del teléfono.", color = C.Muted, fontSize = 12.sp)
-            }
+            if (useOnline) OnlineSettings(store)
             HorizontalDivider(color = C.Line)
             // Gustos, tipos de reto e instrucciones viven en su propia pantalla para no llenar Ajustes.
             SettingRow("Tu musa", "gustos, retos e instrucciones") { musa = true }
@@ -715,6 +712,78 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
             }
         }
     }
+}
+
+/** Proveedor, API key, modelo y (en «Personalizado») URL. Cada proveedor recuerda su key y su modelo. */
+@Composable
+private fun OnlineSettings(store: Store) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var id by remember { mutableStateOf(store.providerId) }
+    val prov = Providers.get(id)
+    // Al cambiar de proveedor se recargan sus campos.
+    var key by remember(id) { mutableStateOf(store.apiKey(id)) }
+    var model by remember(id) { mutableStateOf(store.onlineModel(id)) }
+    var url by remember { mutableStateOf(store.customUrl) }
+    var open by remember { mutableStateOf(false) }
+    var showKey by remember { mutableStateOf(false) }
+    var test by remember(id) { mutableStateOf<String?>(null) }   // resultado de «Probar conexión»
+    var testing by remember { mutableStateOf(false) }
+    val ready = if (prov.custom) url.isNotBlank() else key.isNotBlank()
+
+    Box {
+        // Parece un campo de Ajustes, pero abre la lista de proveedores.
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, C.Line, RoundedCornerShape(16.dp))
+            .clickable { open = true }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text("Proveedor", color = C.Muted, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(prov.name, Modifier.weight(1f), fontSize = 16.sp)
+                Icon(Icons.Rounded.KeyboardArrowDown, null, tint = C.Muted)
+            }
+        }
+        DropdownMenu(open, { open = false }, containerColor = C.Card, shape = RoundedCornerShape(18.dp)) {
+            Providers.all.forEach { p ->
+                DropdownMenuItem(
+                    text = { Text(p.name, fontWeight = if (p.id == id) FontWeight.SemiBold else FontWeight.Normal) },
+                    trailingIcon = {
+                        when {
+                            p.custom -> Text("tu URL", color = C.Muted, fontSize = 12.sp)
+                            store.ready(p.id) -> Text("● con key", color = C.LilaDeep, fontSize = 12.sp)
+                        }
+                    },
+                    onClick = { id = p.id; store.providerId = p.id; open = false },
+                    modifier = if (p.id == id) Modifier.background(C.LilaSoft) else Modifier,
+                )
+            }
+        }
+    }
+    if (prov.custom) LineField(url, { url = it; store.customUrl = it; test = null }, "URL base (p. ej. http://192.168.1.20:11434/v1)")
+    OutlinedTextField(key, { key = it; store.setApiKey(id, it); test = null }, Modifier.fillMaxWidth(),
+        label = { Text(if (prov.custom) "API key (opcional)" else "API key de ${prov.name}") }, singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = { TextButton({ showKey = !showKey }) { Text(if (showKey) "Ocultar" else "Ver", color = C.Muted) } },
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.Ink, unfocusedBorderColor = C.Line,
+            focusedLabelColor = C.LilaDeep, unfocusedLabelColor = C.Muted, cursorColor = C.Ink))
+    LineField(model, { model = it; store.setOnlineModel(id, it); test = null }, "Modelo")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (!prov.custom) Text("Conseguir una API key ↗", Modifier.clickable {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(prov.keyUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }.padding(vertical = 4.dp), color = C.LilaDeep, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Spacer(Modifier.weight(1f))
+        Text(if (ready) "● Lista para usarse" else "Falta la API key", color = if (ready) C.LilaDeep else C.Muted,
+            fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    }
+    OutlinePill(if (testing) "Probando…" else "Probar conexión", {
+        if (!testing && ready) { testing = true; scope.launch { test = Prompts.testOnline(store) ?: ""; testing = false } }
+    })
+    test?.let {
+        if (it.isEmpty()) Text("✓ Conectó con ${if (prov.custom) "tu servidor" else prov.name}", color = C.LilaDeep, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        else Text("No conectó: $it", color = Color(0xFFB02A2A), fontSize = 13.sp)
+    }
+    if (!ready) Text(if (prov.custom) "Sin URL se usa la musa del teléfono." else "Sin API key se usa la musa del teléfono.",
+        color = C.Muted, fontSize = 12.sp)
 }
 
 @Composable

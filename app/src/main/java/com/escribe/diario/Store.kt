@@ -41,8 +41,6 @@ class Store(ctx: Context) {
     var maxWords: Int get() = p.getInt("max", 400); set(v) = p.edit().putInt("max", v).apply()
     var cutoffHour: Int get() = p.getInt("cutoff", 17); set(v) = p.edit().putInt("cutoff", v).apply()
     var blockerOn: Boolean get() = p.getBoolean("blocker", true); set(v) = p.edit().putBoolean("blocker", v).apply()
-    var apiKey: String get() = p.getString("apikey", "") ?: ""; set(v) = p.edit().putString("apikey", v.trim()).apply()
-    var model: String get() = p.getString("model", "claude-opus-5-5") ?: "claude-opus-5-5"; set(v) = p.edit().putString("model", v.trim()).apply()
     var interests: String get() = p.getString("interests", "") ?: ""; set(v) = p.edit().putString("interests", v).apply()
     var blockedApps: Set<String>
         get() = p.getStringSet("blocked", null) ?: DEFAULT_BLOCKED
@@ -51,9 +49,23 @@ class Store(ctx: Context) {
     var modelId: String get() = p.getString("model_id", "e4b") ?: "e4b"; set(v) = p.edit().putString("model_id", v).apply()
     fun model() = LocalModel.spec(modelId)
 
-    /** Usar Claude en lugar del modelo del teléfono (solo si además hay API key). */
-    var useClaude: Boolean get() = p.getBoolean("use_claude", false); set(v) = p.edit().putBoolean("use_claude", v).apply()
-    fun claudeOn() = useClaude && apiKey.isNotBlank()
+    /** Usar una IA en línea en lugar del modelo del teléfono (solo si además está configurada). */
+    var useOnline: Boolean get() = p.getBoolean("use_claude", false); set(v) = p.edit().putBoolean("use_claude", v).apply()
+    /** Proveedor en línea elegido (id de [Providers]). */
+    var providerId: String get() = p.getString("provider", "claude") ?: "claude"; set(v) = p.edit().putString("provider", v).apply()
+    fun provider() = Providers.get(providerId)
+    // Cada proveedor guarda su key y su modelo; los de Claude siguen en las claves de antes («apikey», «model»).
+    private fun keyPref(id: String) = if (id == "claude") "apikey" else "apikey_$id"
+    private fun modelPref(id: String) = if (id == "claude") "model" else "model_$id"
+    fun apiKey(id: String = providerId): String = p.getString(keyPref(id), "") ?: ""
+    fun setApiKey(id: String, v: String) = p.edit().putString(keyPref(id), v.trim()).apply()
+    fun onlineModel(id: String): String = p.getString(modelPref(id), null)?.takeIf { it.isNotBlank() } ?: Providers.get(id).model
+    fun setOnlineModel(id: String, v: String) = p.edit().putString(modelPref(id), v.trim()).apply()
+    /** URL base de «Personalizado» (p. ej. http://192.168.1.20:11434/v1 para Ollama). */
+    var customUrl: String get() = p.getString("custom_url", "") ?: ""; set(v) = p.edit().putString("custom_url", v.trim()).apply()
+    /** ¿Está lista para usarse? Los proveedores conocidos necesitan key; «Personalizado», solo la URL. */
+    fun ready(id: String) = if (id == "custom") customUrl.isNotBlank() else apiKey(id).isNotBlank()
+    fun onlineOn() = useOnline && ready(providerId)
     /** Instrucciones para la musa; vacío = las de fábrica (PromptText.DEFAULT_INSTRUCTIONS). */
     var musaInstructions: String get() = p.getString("musa_instructions", "") ?: ""; set(v) = p.edit().putString("musa_instructions", v).apply()
     /** Tipos de reto apagados en «Tu musa». */
