@@ -36,7 +36,7 @@ Las palabras salen por defecto de la lista porque los modelos del teléfono a ve
 - **Gemma 4 E4B** (3.7 GB): rápida.
 - **Gemma 4 12B** (6.9 GB): mejor calidad, más lenta.
 - Se descargan desde la app (Ajustes → Musa con IA) y funcionan sin internet.
-- Opcional: usar una IA en línea con tu API key: Claude, ChatGPT, Gemini, DeepSeek, OpenRouter o un servidor propio compatible con OpenAI (Ollama, LM Studio).
+- Opcional: usar una IA en línea con tu API key: Claude, ChatGPT, Gemini, DeepSeek, Groq, OpenRouter o un servidor propio compatible con OpenAI (Ollama, LM Studio).
 
 ## Cómo correrla
 
