@@ -318,7 +318,7 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onC
     var wasOver by remember { mutableStateOf(words >= max) }
     LaunchedEffect(words >= max) {
         val over = words >= max
-        if (over && !wasOver) { limitNotice = true; delay(2500); limitNotice = false }
+        if (over && !wasOver) { limitNotice = true; delay(4000); limitNotice = false }
         wasOver = over
     }
     // Si ya contaba como terminada; se celebra solo la primera vez que llega al mínimo.
