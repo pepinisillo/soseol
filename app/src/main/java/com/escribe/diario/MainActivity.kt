@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
             window.isStatusBarContrastEnforced = false
         }
         blockedMsg = intent.getBooleanExtra("blocked", false)
+        fromNotification(intent)
         C.mode = Store(this).theme
         C.systemDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -70,11 +71,20 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Un momento después de abrir: si el sistema iba a reconectar el bloqueo por su cuenta, ya lo hizo.
         window.decorView.postDelayed({ BlockerService.revive(this) }, 1500)
+        NotifService.rebind(this)
         BootReceiver.schedule(this)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         blockedMsg = intent.getBooleanExtra("blocked", false)
+        fromNotification(intent)
+    }
+    /** Se picó la copia de una notificación de app bloqueada: si sigue bloqueada, el aviso; si no, abre la original. */
+    private fun fromNotification(intent: Intent) {
+        val pkg = intent.getStringExtra(NotifService.EXTRA_PKG) ?: return
+        val id = intent.getIntExtra(NotifService.EXTRA_ID, 0)
+        intent.removeExtra(NotifService.EXTRA_PKG)  // que no se repita al girar la pantalla
+        if (Store(this).blockingNow(pkg)) blockedMsg = true else NotifService.openOriginal(this, id, pkg)
     }
 }
 

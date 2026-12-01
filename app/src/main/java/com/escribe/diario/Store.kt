@@ -152,6 +152,9 @@ class Store(ctx: Context) {
     /** Días en que se escribió de verdad: lo guardado sin llegar al mínimo no cuenta ni desbloquea las apps. */
     fun daysWritten(): Set<String> = entries().filter { it.complete }.map { it.date }.toSet()
     fun doneToday(): Boolean = LocalDate.now().toString() in daysWritten()
+    /** Si [pkg] está bloqueada ahora mismo: es de las elegidas, ya es la hora y todavía no se escribe hoy. */
+    fun blockingNow(pkg: String): Boolean = blockerOn && pkg in blockedApps &&
+        java.time.LocalTime.now().hour >= cutoffHour && !doneToday()
     fun totalWords(): Int = entries().sumOf { it.words }
 
     fun streak(): Int {

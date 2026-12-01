@@ -21,6 +21,7 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, CHECK -> {
                 schedule(app)
                 BlockerService.ensureEnabled(app)
+                NotifService.rebind(app)
                 // Si está activado pero no conectado («No funciona»), se reconecta. Con una pausa, por si el sistema
                 // lo estaba conectando por su cuenta al despertar a soseol; goAsync mantiene vivo el proceso mientras.
                 val done = goAsync()

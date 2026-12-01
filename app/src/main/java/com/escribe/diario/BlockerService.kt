@@ -11,7 +11,6 @@ import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
-import java.time.LocalTime
 
 class BlockerService : AccessibilityService() {
     private var lastBlock = 0L
@@ -34,7 +33,7 @@ class BlockerService : AccessibilityService() {
         val s = Store(this)
         // De lo más barato a lo más caro: estos avisos llegan muy seguido.
         if (!s.blockerOn || pkg !in s.blockedApps) return
-        if (LocalTime.now().hour < s.cutoffHour || s.doneToday()) return
+        if (!s.blockingNow(pkg)) return
         lastBlock = now
         Log.d("Bloqueo", "bloqueando $pkg")
         // Solo se abre la app encima. Antes se mandaba también «inicio», pero en Xiaomi llega tarde y tapa a la app.
