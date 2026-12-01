@@ -880,6 +880,55 @@ fun UpdateBanner() {
     }
 }
 
+/**
+ * Pantallita de la actualización, igual que la de la musa: anillo con el avance de la descarga; al terminar,
+ * «Reiniciar» (se cierra, se instala y se vuelve a abrir) o «Después» (queda el botón en Inicio y Ajustes).
+ */
+@Composable
+fun UpdateDialog() {
+    val ctx = LocalContext.current
+    val rel = Updater.ready?.first ?: Updater.available
+    val ready = Updater.ready != null
+    val restarting = Updater.status == "Reiniciando…"
+    val failed = !Updater.busy && !ready && Updater.status != null
+    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        val shown by animateFloatAsState(if (ready || restarting) 1f else Updater.progress, tween(450), label = "actualizacion")
+        Column(Modifier.padding(horizontal = 12.dp).widthIn(max = 340.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(C.Night).padding(26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(128.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxSize(), color = C.Lila,
+                    trackColor = C.Ink2, strokeWidth = 9.dp, strokeCap = StrokeCap.Round)
+                if (ready || restarting) Icon(painterResource(R.drawable.ic_check), null, tint = C.Lila, modifier = Modifier.size(52.dp))
+                else Text("${(shown * 100).toInt()}%", color = Color.White, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 30.sp)
+            }
+            Spacer(Modifier.height(2.dp))
+            H(when { restarting -> "Reiniciando…"; ready -> "Lista la versión ${rel?.name?.removePrefix("soseol ") ?: "nueva"}"
+                failed -> "No se pudo"; else -> "Actualizando soseol" }, 26, Color.White)
+            Text(when {
+                restarting -> "soseol se cierra un momento y se vuelve a abrir sola."
+                ready -> "Al reiniciar, soseol se cierra un momento y se vuelve a abrir con la versión nueva. Tus historias se quedan."
+                failed -> Updater.status!!
+                else -> "Al terminar de descargar, soseol se reinicia para instalarse."
+            }, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center, fontSize = 15.sp)
+            val (done, total) = Updater.bytes
+            if (Updater.busy && !restarting && total > 0)
+                Text("${"%.1f".format(done / 1e6)} / ${"%.1f".format(total / 1e6)} MB", color = C.Lila, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            when {
+                restarting -> Unit
+                ready -> {
+                    Pill("Reiniciar", { Updater.restart(ctx) }, Modifier.fillMaxWidth(), bg = C.Lila, fg = C.OnLila, height = 48.dp)
+                    TextButton(onClick = { Updater.dialog = false }) { Text("Después", color = Color.White) }
+                }
+                failed -> {
+                    if (rel != null) Pill("Reintentar", { Updater.start(ctx, rel) }, Modifier.fillMaxWidth(), bg = C.Lila, fg = C.OnLila, height = 48.dp)
+                    TextButton(onClick = { Updater.dialog = false; Updater.status = null }) { Text("Cerrar", color = Color.White) }
+                }
+                else -> TextButton(onClick = { Updater.cancel() }) { Text("Cancelar", color = Color.White) }
+            }
+        }
+    }
+}
+
 /** Qué está pasando con la actualización, avisando antes que soseol se va a cerrar un momento. */
 private fun updateLine(rel: Updater.Release): String = Updater.status?.let {
     if (it.startsWith("Descargando")) "$it · al terminar se reinicia para instalarse" else it

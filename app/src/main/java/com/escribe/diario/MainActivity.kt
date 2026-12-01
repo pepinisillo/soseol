@@ -183,6 +183,7 @@ fun App(blocked: Boolean, dismissBlocked: () -> Unit) {
             }
         }
         work?.let { w -> WorkDialog(w) { job?.cancel(); work = null; tick++ } }
+        if (Updater.dialog) UpdateDialog()
         failure?.let { (msg, retry) -> ErrorDialog(msg, retry?.let { r -> { failure = null; r() } }) { failure = null } }
     }
 }

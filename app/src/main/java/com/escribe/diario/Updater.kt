@@ -17,6 +17,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -42,6 +43,12 @@ object Updater {
     var busy by mutableStateOf(false)
     /** Ya descargada: el botón pasa a «Reiniciar para actualizar». */
     var ready by mutableStateOf<Pair<Release, File>?>(null)
+    /** La pantallita de progreso (como la de la musa): abierta mientras se actualiza, hasta que se pica «Después». */
+    var dialog by mutableStateOf(false)
+    /** Avance de la descarga, de 0 a 1, y cuánto lleva / cuánto pesa. */
+    var progress by mutableStateOf(0f)
+    var bytes by mutableStateOf(0L to 0L)
+    private var job: kotlinx.coroutines.Job? = null
     // La descarga sigue aunque se cambie de pantalla.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -51,15 +58,20 @@ object Updater {
             status = "Permite que soseol instale apps y vuelve a picar Actualizar."
             askInstallPermission(ctx); return
         }
-        if (busy) return
-        busy = true; status = null
+        dialog = true
+        if (busy || ready != null) return
+        busy = true; status = null; progress = 0f
         val app = ctx.applicationContext
-        scope.launch {
+        job = scope.launch {
             try { ready = rel to download(app, rel); status = null }
+            catch (e: kotlinx.coroutines.CancellationException) { status = null; dialog = false }
             catch (e: Exception) { Log.w("Actualizar", "descarga", e); status = "No se pudo descargar. Revisa tu internet e inténtalo otra vez." }
             busy = false
         }
     }
+
+    /** «Cancelar» mientras descarga. */
+    fun cancel() { job?.cancel() }
 
     /**
      * Botón «Reiniciar para actualizar»: instala encima. Android cierra soseol para instalar; una alarma la
@@ -68,7 +80,7 @@ object Updater {
     fun restart(ctx: Context) {
         val (rel, apk) = ready ?: return
         if (busy) return
-        busy = true; status = "Reiniciando…"
+        busy = true; status = "Reiniciando…"; dialog = true
         val app = ctx.applicationContext
         ReopenActivity.schedule(app, rel.code)
         scope.launch {
@@ -151,7 +163,9 @@ object Updater {
             while (true) {
                 val n = input.read(buf); if (n < 0) break
                 o.write(buf, 0, n); done += n
-                if (total > 0) { val pct = (done * 100 / total).toInt(); if (pct != last) { last = pct; status = "Descargando $pct %" } }
+                kotlin.coroutines.coroutineContext.ensureActive()
+                if (total > 0) { val pct = (done * 100 / total).toInt(); if (pct != last) {
+                    last = pct; status = "Descargando $pct %"; progress = done.toFloat() / total; bytes = done to total } }
             }
         } }
         out
