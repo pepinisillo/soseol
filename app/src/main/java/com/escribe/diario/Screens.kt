@@ -806,7 +806,61 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
                 Switch(darkWriter, { darkWriter = it; store.darkWriter = it }, colors = switchColors())
             }
         }
+        BackupSection()
         UpdateSection()
+    }
+}
+
+/** Guardar todo en un .zip donde la persona quiera, y restaurarlo (en este teléfono o en otro). */
+@Composable
+private fun BackupSection() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var msg by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<android.net.Uri?>(null) }
+    fun summary(s: Backup.Summary) = "${s.stories} ${if (s.stories == 1) "historia" else "historias"} y " +
+        "${s.covers} ${if (s.covers == 1) "portada" else "portadas"}"
+    fun run(work: () -> String) {
+        working = true; msg = null
+        scope.launch {
+            msg = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { work() } }
+                .getOrElse { it.message?.takeIf { m -> m.endsWith(".") } ?: "No se pudo. Inténtalo otra vez." }
+            working = false
+        }
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) run { "Respaldo guardado: " + summary(Backup.export(ctx, uri)) + "." }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> confirm = uri }
+    Section("Respaldo") {
+        Text("Guarda tus historias, portadas y ajustes en un archivo. Con él los recuperas aquí o en otro teléfono.",
+            color = C.Muted, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinePill("Guardar", { if (!working) save.launch(Backup.fileName()) }, Modifier.weight(1f))
+            OutlinePill("Restaurar", { if (!working) open.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.weight(1f))
+        }
+        if (working) Text("Un momento…", color = C.Muted, fontSize = 13.sp)
+        msg?.let { Text(it, color = C.LilaDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+    }
+    confirm?.let { uri ->
+        AlertDialog(onDismissRequest = { confirm = null }, containerColor = C.Bg, shape = RoundedCornerShape(28.dp),
+            title = { H("¿Restaurar este respaldo?", 22) },
+            text = { Text("Lo que hay ahora en soseol se reemplaza por lo del respaldo: historias, portadas y ajustes. " +
+                "Si quieres conservar lo de ahora, guarda primero un respaldo.", fontSize = 14.sp) },
+            confirmButton = { Pill("Restaurar", {
+                confirm = null
+                run {
+                    val s = Backup.restore(ctx, uri)
+                    // Se vuelve a abrir la app para que todas las pantallas lean lo restaurado.
+                    ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+                        ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                    }
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Runtime.getRuntime().exit(0) }, 300)
+                    "Restaurado: " + summary(s) + "."
+                }
+            }, height = 44.dp) },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancelar", color = C.Ink) } })
     }
 }
 
