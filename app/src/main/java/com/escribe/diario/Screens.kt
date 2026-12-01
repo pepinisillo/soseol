@@ -149,7 +149,7 @@ fun HomeScreen(store: Store, prompt: Prompt?, busy: Boolean, blocked: Boolean, t
                     Icon(Icons.Rounded.Lock, null, tint = C.OnLila, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(12.dp))
-                Text("Tus apps están en pausa hasta que escribas ${store.minWords} palabras. ¡Es cortito, tú puedes!",
+                Text("Tus apps están en pausa hasta que escribas ${store.minWords} palabras.",
                     color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -523,7 +523,7 @@ fun Ring(words: Int, min: Int, max: Int, dark: Boolean = false) {
 
 @Composable
 fun Celebrate(words: Int, streak: Int, onDone: () -> Unit) {
-    val msg = remember { listOf("Hoy escribiste $words palabras.", "Poquito a poquito se hacen las grandes historias.", "Otro día cumplido. Qué orgullo.").random() }
+    val msg = remember { listOf("Hoy escribiste $words palabras.", "No fue tan difícil como parecía, ¿verdad?", "Otro día cumplido. Qué orgullo.").random() }
     Dialog(onDismissRequest = onDone) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(C.Night).padding(26.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -605,7 +605,9 @@ fun ReadScreen(store: Store, id: Long, onBack: () -> Unit, onChanged: () -> Unit
         Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             H(entry.title, 34, italic = true)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (entry.custom) "tema propio" else entry.language.ifBlank { "reto del día" }, fontFamily = Display, fontStyle = FontStyle.Italic, color = C.LilaDeep, fontSize = 16.sp)
+                // Si la palabra viene con su escritura original («japonés · 幽玄») se muestra solo esa: el nombre del
+                // idioma más la palabra no caben en la línea.
+                Text(if (entry.custom) "tema propio" else entry.language.substringAfter(" · ").ifBlank { "reto del día" }, fontFamily = Display, fontStyle = FontStyle.Italic, color = C.LilaDeep, fontSize = 16.sp)
                 Text("  ·  ${entry.words} palabras${if (entry.seconds > 0) "  ·  ${duration(entry.seconds)}" else ""}  ·  ${prettyDate(entry.date)}", color = C.Muted, fontSize = 13.sp)
             }
             if (entry.theme.isNotBlank()) Text(entry.theme, color = C.Muted, fontStyle = FontStyle.Italic, fontSize = 15.sp)
