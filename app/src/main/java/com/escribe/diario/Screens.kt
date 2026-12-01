@@ -873,11 +873,28 @@ fun UpdateBanner() {
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Hay una versión nueva de soseol", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(Updater.status ?: rel.name, color = C.Muted, fontSize = 13.sp)
+            Text(updateLine(rel), color = C.Muted, fontSize = 13.sp)
         }
         Spacer(Modifier.width(10.dp))
-        if (!Updater.busy) Pill("Actualizar", { Updater.start(ctx, rel) }, height = 40.dp, hPad = 16.dp, textSize = 14)
+        UpdateButton(rel, Modifier, compact = true)
     }
+}
+
+/** Qué está pasando con la actualización, avisando antes que soseol se va a cerrar un momento. */
+private fun updateLine(rel: Updater.Release): String = Updater.status?.let {
+    if (it.startsWith("Descargando")) "$it · al terminar se reinicia para instalarse" else it
+} ?: if (Updater.ready != null) "Lista: soseol se cierra un momento y se vuelve a abrir." else rel.name
+
+/** «Actualizar» (descarga) y, ya descargada, «Reiniciar» (instala y vuelve a abrir). */
+@Composable
+private fun UpdateButton(rel: Updater.Release, modifier: Modifier, compact: Boolean) {
+    if (Updater.busy) return
+    val ctx = LocalContext.current
+    val ready = Updater.ready != null
+    val label = if (ready) (if (compact) "Reiniciar" else "Reiniciar para actualizar") else "Actualizar"
+    val onClick = { if (ready) Updater.restart(ctx) else Updater.start(ctx, rel) }
+    if (compact) Pill(label, onClick, modifier, height = 40.dp, hPad = 16.dp, textSize = 14)
+    else Pill(label, onClick, modifier, height = 48.dp)
 }
 
 /** En Ajustes: qué versión tienes, buscar una nueva y qué trae. */
@@ -893,8 +910,8 @@ private fun UpdateSection() {
         if (rel != null) {
             Text("Versión nueva: ${rel.name}", fontWeight = FontWeight.SemiBold)
             if (rel.notes.isNotBlank()) Text(rel.notes.trim(), color = C.Muted, fontSize = 13.sp)
-            Updater.status?.let { Text(it, color = C.LilaDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-            if (!Updater.busy) Pill("Actualizar", { Updater.start(ctx, rel) }, Modifier.fillMaxWidth(), height = 48.dp)
+            Text(updateLine(rel), color = C.LilaDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            UpdateButton(rel, Modifier.fillMaxWidth(), compact = false)
         } else {
             OutlinePill(if (checking) "Buscando…" else "Buscar actualizaciones", {
                 if (checking) return@OutlinePill

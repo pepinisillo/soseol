@@ -11,6 +11,9 @@
     <!-- Actualizaciones desde GitHub: instalar la versión nueva encima, sin preguntar desde Android 12 si se puede. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+    <!-- Alarma tipo despertador para volver a abrir soseol después de actualizarse. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN"/>
@@ -43,6 +46,8 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>
         <receiver android:name=".InstallReceiver" android:exported="false"/>
+        <activity android:name=".ReopenActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity=""/>
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

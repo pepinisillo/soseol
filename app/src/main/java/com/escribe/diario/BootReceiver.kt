@@ -19,6 +19,7 @@ class BootReceiver : BroadcastReceiver() {
         val app = ctx.applicationContext
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, CHECK -> {
+                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updater.notifyUpdated(app)
                 schedule(app)
                 BlockerService.ensureEnabled(app)
                 NotifService.rebind(app)

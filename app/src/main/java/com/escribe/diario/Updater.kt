@@ -40,18 +40,61 @@ object Updater {
     /** «Descargando 40 %», «Instalando…» o un error; null si no está pasando nada. */
     var status by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
+    /** Ya descargada: el botón pasa a «Reiniciar para actualizar». */
+    var ready by mutableStateOf<Pair<Release, File>?>(null)
     // La descarga sigue aunque se cambie de pantalla.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    /** Botón «Actualizar»: primero el permiso de instalar (una sola vez), luego descarga e instala. */
+    /** Botón «Actualizar»: primero el permiso de instalar (una sola vez), luego descarga. */
     fun start(ctx: Context, rel: Release) {
         if (!canInstall(ctx)) {
             status = "Permite que soseol instale apps y vuelve a picar Actualizar."
             askInstallPermission(ctx); return
         }
-        status = null
-        scope.launch { install(ctx.applicationContext, rel) }
+        if (busy) return
+        busy = true; status = null
+        val app = ctx.applicationContext
+        scope.launch {
+            try { ready = rel to download(app, rel); status = null }
+            catch (e: Exception) { Log.w("Actualizar", "descarga", e); status = "No se pudo descargar. Revisa tu internet e inténtalo otra vez." }
+            busy = false
+        }
     }
+
+    /**
+     * Botón «Reiniciar para actualizar»: instala encima. Android cierra soseol para instalar; una alarma la
+     * vuelve a abrir en cuanto ya está la versión nueva ([ReopenActivity]).
+     */
+    fun restart(ctx: Context) {
+        val (rel, apk) = ready ?: return
+        if (busy) return
+        busy = true; status = "Reiniciando…"
+        val app = ctx.applicationContext
+        ReopenActivity.schedule(app, rel.code)
+        scope.launch {
+            try { withContext(Dispatchers.IO) { commit(app, apk) } }
+            catch (e: Exception) {
+                Log.w("Actualizar", "instalar", e); ReopenActivity.cancel(app)
+                status = "No se pudo instalar. Inténtalo otra vez."; busy = false
+            }
+        }
+    }
+
+    private const val UPDATED_ID = 4242
+    /** Por si no se volvió a abrir sola: aviso de que ya se actualizó, para abrirla con un toque. */
+    fun notifyUpdated(ctx: Context) {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        if (nm.getNotificationChannel("actualizaciones") == null) nm.createNotificationChannel(
+            android.app.NotificationChannel("actualizaciones", "Actualizaciones", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(ctx, UPDATED_ID, Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
+        runCatching { nm.notify(UPDATED_ID, android.app.Notification.Builder(ctx, "actualizaciones")
+            .setSmallIcon(R.drawable.ic_pen)
+            .setContentTitle("soseol se actualizó a la ${installedName(ctx)}")
+            .setContentText("Toca para abrir")
+            .setContentIntent(open).setAutoCancel(true).build()) }
+    }
+    fun clearUpdatedNotice(ctx: Context) = ctx.getSystemService(android.app.NotificationManager::class.java).cancel(UPDATED_ID)
 
     fun installedCode(ctx: Context) = PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0))
     fun installedName(ctx: Context): String = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?"
@@ -88,21 +131,6 @@ object Updater {
     fun canInstall(ctx: Context) = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
     fun askInstallPermission(ctx: Context) = ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
         Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-
-    /** Descarga el APK y lo instala encima. Al terminar Android cierra soseol y abre la versión nueva. */
-    suspend fun install(ctx: Context, rel: Release) {
-        if (busy) return
-        busy = true
-        try {
-            val apk = download(ctx, rel)
-            status = "Instalando…"
-            withContext(Dispatchers.IO) { commit(ctx, apk) }
-        } catch (e: Exception) {
-            Log.w("Actualizar", "falló", e)
-            status = "No se pudo actualizar. Revisa tu internet e inténtalo otra vez."
-            busy = false
-        }
-    }
 
     private suspend fun download(ctx: Context, rel: Release): File = withContext(Dispatchers.IO) {
         val out = File(ctx.cacheDir, "actualizacion.apk")
@@ -150,6 +178,9 @@ class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (val st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                // Android pide confirmar (la primera vez): la alarma podría tapar ese aviso, así que se quita;
+                // al terminar queda la notificación para volver a abrirla.
+                ReopenActivity.cancel(ctx)
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
                 ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -157,6 +188,7 @@ class InstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> Unit   // Android ya está abriendo la versión nueva
             else -> {
                 Log.w("Actualizar", "instalación: $st ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+                ReopenActivity.cancel(ctx)
                 Updater.busy = false
                 Updater.status = if (st == PackageInstaller.STATUS_FAILURE_ABORTED) null
                     else "No se pudo instalar la actualización."
