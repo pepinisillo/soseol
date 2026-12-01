@@ -11,7 +11,7 @@ import android.os.Bundle
 /**
  * Vuelve a abrir soseol después de actualizarse. Una app no puede abrirse sola desde segundo plano, pero una
  * alarma tipo despertador sí (y sobrevive a la actualización). Esta pantalla invisible revisa: si ya está la
- * versión nueva abre soseol; si todavía se está instalando, vuelve a intentar en unos segundos (hasta 1 minuto).
+ * versión nueva abre soseol; si todavía se está instalando, vuelve a intentar en unos segundos (hasta 3 minutos).
  */
 class ReopenActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,7 +21,7 @@ class ReopenActivity : Activity() {
         if (Updater.installedCode(this) >= code) {
             Updater.clearUpdatedNotice(this)
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        } else if (tries < 20) schedule(this, code, tries + 1)
+        } else if (tries < 60) schedule(this, code, tries + 1)   // hasta 3 minutos: Play Protect puede detener la instalación con su aviso
         finish()
     }
 
