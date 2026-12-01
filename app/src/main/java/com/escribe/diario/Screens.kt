@@ -834,8 +834,8 @@ private fun BackupSection() {
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> confirm = uri }
     Section("Respaldo") {
-        Text("Guarda tus historias, portadas y ajustes en un archivo. Con él los recuperas aquí o en otro teléfono.",
-            color = C.Muted, fontSize = 13.sp)
+        Text("Tus historias, portadas y ajustes en un archivo.", color = C.Muted, fontSize = 13.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinePill("Guardar", { if (!working) save.launch(Backup.fileName()) }, Modifier.weight(1f))
             OutlinePill("Restaurar", { if (!working) open.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.weight(1f))
