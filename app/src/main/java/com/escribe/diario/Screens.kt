@@ -693,6 +693,7 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
     var blocked by remember { mutableStateOf(store.blockedApps) }
     var pickApps by remember { mutableStateOf(false) }
     var blockerInfo by remember { mutableStateOf(false) }
+    var notifInfo by remember { mutableStateOf(false) }
     var useOnline by remember { mutableStateOf(store.useOnline) }
     var darkWriter by remember { mutableStateOf(store.darkWriter) }
     var chosen by remember { mutableStateOf(store.modelId) }
@@ -739,21 +740,31 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                     android.net.Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }) else Text("✓ Sin límite de batería", color = C.LilaDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            // Notificaciones: si se pica la de una app bloqueada, se abre esa app (y da «visto»). Con este permiso
-            // soseol pone una copia que abre soseol mientras dure el bloqueo.
+        }
+        if (blockerInfo) BlockerInfoDialog { blockerInfo = false }
+        Section("Notificaciones", onInfo = { notifInfo = true }) {
+            // Si se pica la de una app bloqueada, esa app se abre (y da «visto»). Con este permiso soseol pone
+            // una copia que abre soseol mientras dure el bloqueo.
             val notifs = remember(refresh) { NotifService.enabled(ctx) }
             val listenerSettings = {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 Unit
             }
-            // Primero el permiso de mostrar notificaciones (para la copia), luego el acceso a las notificaciones.
+            // Para encender: primero el permiso de mostrar notificaciones (para la copia), luego el acceso.
+            // Para apagar solo se puede desde Ajustes de Android.
             val askPost = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { listenerSettings() }
-            if (!notifs) OutlinePill("Que tus notificaciones abran soseol", {
-                if (android.os.Build.VERSION.SDK_INT >= 33) askPost.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                else listenerSettings()
-            }) else Text("✓ Tus notificaciones abren soseol hasta que escribas", color = C.LilaDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Que abran soseol", fontWeight = FontWeight.SemiBold)
+                    Text("Solo las de tus apps bloqueadas", color = C.Muted, fontSize = 12.sp)
+                }
+                Switch(notifs, { on ->
+                    if (on && android.os.Build.VERSION.SDK_INT >= 33) askPost.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    else listenerSettings()
+                }, colors = switchColors())
+            }
         }
-        if (blockerInfo) BlockerInfoDialog { blockerInfo = false }
+        if (notifInfo) NotifInfoDialog { notifInfo = false }
         Section("Musa con IA") {
             Text("Modelo en tu teléfono", fontWeight = FontWeight.SemiBold)
             LocalModel.models.forEach { m ->
@@ -995,6 +1006,25 @@ fun blockerRunning(ctx: android.content.Context): Boolean {
         .any { it.resolveInfo.serviceInfo.packageName == ctx.packageName }
 }
 
+/** Por qué soseol cambia las notificaciones de las apps bloqueadas. */
+@Composable
+private fun NotifInfoDialog(onClose: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose, containerColor = C.Bg, shape = RoundedCornerShape(28.dp),
+    title = { H("Notificaciones", 24) },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Si picas la notificación de una app bloqueada, como un mensaje de Instagram, esa app se abre y da " +
+                "«visto» antes de que el bloqueo alcance a taparla.", fontSize = 14.sp)
+            Text("Con esto activado, mientras dure el bloqueo soseol cambia esas notificaciones por una copia igual: " +
+                "ves quién te escribió y qué dice, pero al picarla se abre soseol. Ya que escribiste, la misma copia " +
+                "te lleva a la conversación.", fontSize = 14.sp)
+            Text("Solo toca las de tus apps bloqueadas; las demás, las llamadas y los avisos fijos llegan normal. " +
+                "Para activarlo, dale acceso a las notificaciones a soseol.", fontSize = 14.sp)
+        }
+    },
+    confirmButton = { Pill("Entendido", onClose, height = 44.dp) },
+)
+
 /** Qué hace el bloqueo y cómo dejarlo funcionando, sobre todo en Xiaomi. */
 @Composable
 private fun BlockerInfoDialog(onClose: () -> Unit) = AlertDialog(
@@ -1009,11 +1039,6 @@ private fun BlockerInfoDialog(onClose: () -> Unit) = AlertDialog(
             Text("• Activa el permiso: Accesibilidad → Apps instaladas → soseol. Solo se usa para saber qué app está " +
                 "al frente; no lee lo que hay en la pantalla.", fontSize = 14.sp)
             Text("• Si dice «Desconectado» aunque esté activado, apágalo y vuelve a prenderlo.", fontSize = 14.sp)
-            Text("Notificaciones", fontWeight = FontWeight.SemiBold)
-            Text("Si picas la notificación de una app bloqueada (un mensaje de Instagram), esa app se abre y da «visto» " +
-                "antes de que el bloqueo la tape. Con «Que tus notificaciones abran soseol», mientras dure el bloqueo " +
-                "soseol cambia esas notificaciones por una copia igual que abre soseol; ya que escribiste, la copia te " +
-                "lleva a la conversación. Solo toca las de tus apps bloqueadas; las demás llegan normal.", fontSize = 14.sp)
             Text("En Xiaomi, Redmi y POCO", fontWeight = FontWeight.SemiBold)
             Text("El sistema cierra soseol al limpiar recientes y el bloqueo se desconecta. Para evitarlo: ponle candado " +
                 "en recientes (deja presionada su tarjeta), quita el límite de batería y activa «Inicio automático» " +
