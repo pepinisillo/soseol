@@ -51,12 +51,45 @@ class BlockerService : AccessibilityService() {
         root?.packageName?.toString()
     }.getOrNull()
 
-    override fun onServiceConnected() { super.onServiceConnected(); connected = true }
-    override fun onDestroy() { connected = false; handler.removeCallbacks(check); super.onDestroy() }
+    override fun onServiceConnected() {
+        super.onServiceConnected(); connected = true
+        Store(this).accessibilityGranted = true
+    }
+    override fun onDestroy() {
+        connected = false; handler.removeCallbacks(check)
+        // Si el sistema lo apagó (o lo apagaron en Accesibilidad), un momento después se vuelve a encender.
+        val app = applicationContext
+        Handler(Looper.getMainLooper()).postDelayed({ ensureEnabled(app) }, 1000)
+        super.onDestroy()
+    }
 
     companion object {
         /** Si el servicio está corriendo en este proceso (Ajustes lo muestra como «Funcionando»). */
         @Volatile var connected = false
+
+        private fun canWrite(ctx: Context) = ctx.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") ==
+            PackageManager.PERMISSION_GRANTED
+
+        /**
+         * Si quedó apagado en Accesibilidad (al reiniciar, actualizar la app, o porque Xiaomi lo quitó) lo vuelve
+         * a encender, siempre que la persona ya lo hubiera activado una vez y el bloqueo siga prendido en Ajustes de
+         * soseol. Para apagarlo de verdad se usa el interruptor de soseol. Necesita el mismo permiso de adb que [revive].
+         */
+        fun ensureEnabled(ctx: Context): Boolean {
+            val s = Store(ctx)
+            if (!s.accessibilityGranted || !s.blockerOn || !canWrite(ctx)) return false
+            val me = ComponentName(ctx, BlockerService::class.java).flattenToString()
+            val key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            val cr = ctx.contentResolver
+            val list = (Settings.Secure.getString(cr, key) ?: "").split(':').filter { it.isNotBlank() }
+            if (list.any { ComponentName.unflattenFromString(it)?.packageName == ctx.packageName }) return false
+            return runCatching {
+                Log.d("Bloqueo", "estaba apagado en Accesibilidad: encendiéndolo")
+                Settings.Secure.putString(cr, key, (list + me).joinToString(":"))
+                Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+                true
+            }.getOrDefault(false)
+        }
 
         /**
          * Si el bloqueo está activado en Accesibilidad pero el sistema lo dejó «No funciona» (pasa cuando matan
@@ -64,14 +97,14 @@ class BlockerService : AccessibilityService() {
          * el permiso por adb: `adb shell pm grant com.soseol.app android.permission.WRITE_SECURE_SETTINGS`.
          */
         fun revive(ctx: Context) {
-            if (connected || ctx.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") !=
-                PackageManager.PERMISSION_GRANTED) return
+            if (connected || !canWrite(ctx)) return
+            if (ensureEnabled(ctx)) return
             val me = ComponentName(ctx, BlockerService::class.java).flattenToString()
             val key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             val cr = ctx.contentResolver
             val list = (Settings.Secure.getString(cr, key) ?: "").split(':').filter { it.isNotBlank() }
             val mine = list.filter { ComponentName.unflattenFromString(it)?.packageName == ctx.packageName }
-            if (mine.isEmpty()) return  // no está activado: eso lo decide la persona, no se prende solo
+            if (mine.isEmpty()) return  // nunca lo activó: eso lo decide la persona, no se prende solo
             runCatching {
                 Log.d("Bloqueo", "reactivando el servicio")
                 Settings.Secure.putString(cr, key, (list - mine.toSet()).joinToString(":"))
