@@ -837,8 +837,9 @@ private fun BackupSection() {
         Text("Tus historias, portadas y ajustes en un archivo.", color = C.Muted, fontSize = 13.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinePill("Guardar", { if (!working) save.launch(Backup.fileName()) }, Modifier.weight(1f))
+            // Guardar es lo de siempre (destacado, a la derecha); restaurar se usa poco y reemplaza todo.
             OutlinePill("Restaurar", { if (!working) open.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.weight(1f))
+            Pill("Guardar", { if (!working) save.launch(Backup.fileName()) }, Modifier.weight(1f), height = 50.dp, textSize = 15)
         }
         if (working) Text("Un momento…", color = C.Muted, fontSize = 13.sp)
         msg?.let { Text(it, color = C.LilaDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
