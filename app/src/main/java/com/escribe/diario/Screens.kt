@@ -748,10 +748,10 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
             }
             // Primero el permiso de mostrar notificaciones (para la copia), luego el acceso a las notificaciones.
             val askPost = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { listenerSettings() }
-            if (!notifs) OutlinePill("Que sus notificaciones abran soseol", {
+            if (!notifs) OutlinePill("Que tus notificaciones abran soseol", {
                 if (android.os.Build.VERSION.SDK_INT >= 33) askPost.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 else listenerSettings()
-            }) else Text("✓ Sus notificaciones abren soseol hasta que escribas", color = C.LilaDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }) else Text("✓ Tus notificaciones abren soseol hasta que escribas", color = C.LilaDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         if (blockerInfo) BlockerInfoDialog { blockerInfo = false }
         Section("Musa con IA") {
@@ -1011,7 +1011,7 @@ private fun BlockerInfoDialog(onClose: () -> Unit) = AlertDialog(
             Text("• Si dice «Desconectado» aunque esté activado, apágalo y vuelve a prenderlo.", fontSize = 14.sp)
             Text("Notificaciones", fontWeight = FontWeight.SemiBold)
             Text("Si picas la notificación de una app bloqueada (un mensaje de Instagram), esa app se abre y da «visto» " +
-                "antes de que el bloqueo la tape. Con «Que sus notificaciones abran soseol», mientras dure el bloqueo " +
+                "antes de que el bloqueo la tape. Con «Que tus notificaciones abran soseol», mientras dure el bloqueo " +
                 "soseol cambia esas notificaciones por una copia igual que abre soseol; ya que escribiste, la copia te " +
                 "lleva a la conversación. Solo toca las de tus apps bloqueadas; las demás llegan normal.", fontSize = 14.sp)
             Text("En Xiaomi, Redmi y POCO", fontWeight = FontWeight.SemiBold)
