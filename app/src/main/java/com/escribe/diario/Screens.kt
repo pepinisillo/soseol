@@ -142,6 +142,7 @@ fun HomeScreen(store: Store, prompt: Prompt?, busy: Boolean, blocked: Boolean, t
             }
         }
 
+        UpdateBanner()
         if (blocked && !done) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Night).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -804,6 +805,54 @@ fun SettingsScreen(store: Store, tick: Int = 0, onDownload: (ModelSpec) -> Unit 
                 Text("Recuadro oscuro al escribir", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Switch(darkWriter, { darkWriter = it; store.darkWriter = it }, colors = switchColors())
             }
+        }
+        UpdateSection()
+    }
+}
+
+/** En Inicio, solo si hay una versión nueva: un aviso con el botón para actualizar. */
+@Composable
+fun UpdateBanner() {
+    val rel = Updater.available ?: return
+    val ctx = LocalContext.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.LilaSoft).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Hay una versión nueva de soseol", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(Updater.status ?: rel.name, color = C.Muted, fontSize = 13.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        if (!Updater.busy) Pill("Actualizar", { Updater.start(ctx, rel) }, height = 40.dp, hPad = 16.dp, textSize = 14)
+    }
+}
+
+/** En Ajustes: qué versión tienes, buscar una nueva y qué trae. */
+@Composable
+private fun UpdateSection() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val rel = Updater.available
+    Section("Actualizaciones") {
+        Text("Tienes la versión ${remember { Updater.installedName(ctx) }}", color = C.Muted, fontSize = 13.sp)
+        if (rel != null) {
+            Text("Versión nueva: ${rel.name}", fontWeight = FontWeight.SemiBold)
+            if (rel.notes.isNotBlank()) Text(rel.notes.trim(), color = C.Muted, fontSize = 13.sp)
+            Updater.status?.let { Text(it, color = C.LilaDeep, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            if (!Updater.busy) Pill("Actualizar", { Updater.start(ctx, rel) }, Modifier.fillMaxWidth(), height = 48.dp)
+        } else {
+            OutlinePill(if (checking) "Buscando…" else "Buscar actualizaciones", {
+                if (checking) return@OutlinePill
+                checking = true; result = null
+                scope.launch {
+                    result = runCatching { Updater.check(ctx) }.fold(
+                        { if (it == null) "Ya tienes la última versión." else null },
+                        { "No se pudo revisar. ¿Tienes internet?" })
+                    checking = false
+                }
+            })
+            result?.let { Text(it, color = C.Muted, fontSize = 13.sp) }
         }
     }
 }

@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
         // Un momento después de abrir: si el sistema iba a reconectar el bloqueo por su cuenta, ya lo hizo.
         window.decorView.postDelayed({ BlockerService.revive(this) }, 1500)
         NotifService.rebind(this)
+        // De vez en cuando, al abrir, se pregunta si hay una versión nueva (Inicio muestra el aviso).
+        kotlinx.coroutines.MainScope().launch { Updater.checkIfDue(applicationContext) }
         BootReceiver.schedule(this)
     }
     override fun onNewIntent(intent: Intent) {

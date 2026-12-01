@@ -1,8 +1,14 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// Las versiones que se publican (./publicar.sh) se firman con la llave de ~/.config/soseol (fuera del repo).
+// Es la misma que la de desarrollo de esta compu, así el teléfono de pruebas también recibe las actualizaciones.
+val firma = File(System.getProperty("user.home"), ".config/soseol/firma.properties")
 android {
     namespace = "com.escribe.diario"
     compileSdk = 36
@@ -14,7 +20,17 @@ android {
         versionName = "1.0"
         ndk { abiFilters += "arm64-v8a" }   // tu POCO (y casi todos los Android modernos)
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    signingConfigs {
+        if (firma.exists()) create("release") {
+            val p = Properties().apply { firma.inputStream().use { load(it) } }
+            storeFile = file(p.getProperty("storeFile")); storePassword = p.getProperty("storePassword")
+            keyAlias = p.getProperty("keyAlias"); keyPassword = p.getProperty("keyPassword")
+        }
+    }
+    buildTypes { release {
+        isMinifyEnabled = false
+        if (firma.exists()) signingConfig = signingConfigs.getByName("release")
+    } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true }
     testOptions {

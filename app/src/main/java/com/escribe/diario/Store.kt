@@ -30,6 +30,8 @@ class Store(ctx: Context) {
     var cutoffHour: Int get() = p.getInt("cutoff", 17); set(v) = p.edit().putInt("cutoff", v).apply()
     var blockerOn: Boolean get() = p.getBoolean("blocker", true); set(v) = p.edit().putBoolean("blocker", v).apply()
     /** Si la persona ya activó una vez el bloqueo en Accesibilidad: desde entonces soseol lo mantiene encendido. */
+    /** Cuándo se preguntó por última vez si hay una versión nueva (ms). */
+    var lastUpdateCheck: Long get() = p.getLong("update_check", 0); set(v) = p.edit().putLong("update_check", v).apply()
     var accessibilityGranted: Boolean get() = p.getBoolean("a11y_granted", false); set(v) = p.edit().putBoolean("a11y_granted", v).apply()
     var interests: String get() = p.getString("interests", "") ?: ""; set(v) = p.edit().putString("interests", v).apply()
     var blockedApps: Set<String>
