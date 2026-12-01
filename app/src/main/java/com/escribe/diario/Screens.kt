@@ -924,10 +924,9 @@ fun UpdateDialog() {
     }
 }
 
-/** Qué está pasando con la actualización, avisando antes que soseol se va a cerrar un momento. */
-private fun updateLine(rel: Updater.Release): String = Updater.status?.let {
-    if (it.startsWith("Descargando")) "$it · al terminar se reinicia para instalarse" else it
-} ?: if (Updater.ready != null) "Lista: soseol se cierra un momento y se vuelve a abrir." else rel.name
+/** Qué está pasando con la actualización. */
+private fun updateLine(rel: Updater.Release): String =
+    Updater.status ?: if (Updater.ready != null) "Lista para instalar" else rel.name
 
 /** «Actualizar» (descarga) y, ya descargada, «Reiniciar» (instala y vuelve a abrir). */
 @Composable
