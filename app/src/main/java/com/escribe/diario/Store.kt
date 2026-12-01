@@ -22,18 +22,6 @@ data class Entry(
 
 fun wordCount(s: String) = s.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
 
-fun truncateWords(s: String, max: Int): String {
-    var count = 0; var i = 0
-    while (i < s.length) {
-        while (i < s.length && s[i].isWhitespace()) i++
-        if (i >= s.length) break
-        while (i < s.length && !s[i].isWhitespace()) i++
-        count++
-        if (count == max) return s.substring(0, i)
-    }
-    return s
-}
-
 class Store(ctx: Context) {
     private val p = ctx.applicationContext.getSharedPreferences("escribe", Context.MODE_PRIVATE)
 

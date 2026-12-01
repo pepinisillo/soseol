@@ -8,6 +8,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,6 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -50,7 +57,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -291,12 +302,25 @@ fun HomeScreen(store: Store, prompt: Prompt?, busy: Boolean, blocked: Boolean, t
 fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onComplete: () -> Unit, onBack: () -> Unit, editing: Entry? = null) {
     val ctx = LocalContext.current
     val min = store.minWords; val max = store.maxWords
-    var text by remember { mutableStateOf(editing?.body ?: store.draft) }
+    var field by remember { (editing?.body ?: store.draft).let { mutableStateOf(TextFieldValue(it, TextRange(it.length))) } }
+    val text = field.text
+    // Al picar el recuadro para editar, el cursor va al final de lo escrito (no donde cayó el dedo).
+    // Solo el primer toque: ya con el teclado abierto se puede mover el cursor para corregir.
+    var jumpToEnd by remember { mutableStateOf(true) }
     var cover by remember { mutableStateOf(if (editing != null) editing.cover else store.draftCover) }
     var celebrate by remember { mutableStateOf(false) }
     val words = wordCount(text)
     // La historia en la que se va guardando: la que se abrió para editar, o la nueva en cuanto tiene una palabra.
     var entryId by remember { mutableStateOf(editing?.id) }
+    // El máximo no corta: se puede seguir escribiendo si llega la inspiración. Al cruzarlo sale un aviso
+    // unos segundos arriba a la derecha (no al abrir una historia que ya lo pasaba).
+    var limitNotice by remember { mutableStateOf(false) }
+    var wasOver by remember { mutableStateOf(words >= max) }
+    LaunchedEffect(words >= max) {
+        val over = words >= max
+        if (over && !wasOver) { limitNotice = true; delay(2500); limitNotice = false }
+        wasOver = over
+    }
     // Si ya contaba como terminada; se celebra solo la primera vez que llega al mínimo.
     var complete by remember { mutableStateOf(editing?.complete ?: false) }
 
@@ -395,22 +419,54 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onC
         Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(26.dp))
             .background(when { dark && cover != null -> C.Night.copy(alpha = 0.72f); dark -> if (C.dark) C.Card else C.Night
                 cover != null -> C.Card.copy(alpha = 0.8f); else -> C.Card })) {
-            BasicTextField(text, { n -> text = if (wordCount(n) > max) truncateWords(n, max) else n },
-                Modifier.fillMaxWidth().weight(1f).padding(start = 20.dp, end = 20.dp, top = 18.dp)
-                    .onFocusChanged { focused = it.isFocused },
+            // Seleccionar (toque largo) para copiar, cortar o pegar: agarraderas y resaltado en lila.
+            CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(accent, accent.copy(alpha = 0.35f))) {
+            // El recuadro se desplaza solo para que el cursor quede siempre a la vista, también cuando
+            // el teclado sube y lo achica (el campo por sí solo no se acomoda al cambiar de tamaño).
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val scroll = rememberScrollState()
+            var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            val density = LocalDensity.current
+            val viewH = constraints.maxHeight; val boxH = maxHeight
+            LaunchedEffect(field.selection, viewH, layout, focused) {
+                val l = layout ?: return@LaunchedEffect
+                if (!focused) return@LaunchedEffect
+                val r = l.getCursorRect(field.selection.end.coerceIn(0, l.layoutInput.text.length))
+                val pad = with(density) { 18.dp.toPx() }
+                val top = (pad + r.top).toInt(); val bottom = (pad + r.bottom + pad).toInt()
+                // Sin animación: el teclado ya sube animado y cambia el tamaño en cada cuadro, así el texto
+                // lo acompaña al mismo ritmo en vez de alcanzarlo después.
+                when {
+                    bottom > scroll.value + viewH -> scroll.scrollTo(bottom - viewH)
+                    top < scroll.value -> scroll.scrollTo(top - pad.toInt())
+                }
+            }
+            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            BasicTextField(field, { v ->
+                    // Un toque largo para seleccionar no se mueve al final.
+                    field = if (jumpToEnd && v.text == field.text && v.selection.collapsed) v.copy(selection = TextRange(v.text.length)) else v
+                    jumpToEnd = false
+                },
+                Modifier.fillMaxWidth().heightIn(min = boxH).padding(horizontal = 20.dp, vertical = 18.dp)
+                    .onFocusChanged { focused = it.isFocused; if (!it.isFocused) jumpToEnd = true },
                 textStyle = TextStyle(fontFamily = Reading, fontSize = 18.sp, lineHeight = 29.sp, color = ink),
                 cursorBrush = SolidColor(accent),
+                onTextLayout = { layout = it },
                 decorationBox = { inner ->
                     if (text.isEmpty()) Text("Empieza con una sola frase…", fontFamily = Reading, fontStyle = FontStyle.Italic, fontSize = 18.sp, color = muted)
                     inner()
                 })
+            }
+            }
+            }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = line)
             // Barra compacta estilo Twitter: estado · anillo · contador
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text(when {
                         words < min -> "Faltan ${min - words}"
-                        words >= max -> "Llegaste al límite"
+                        words > max -> "+${words - max} extra"
+                        words == max -> "Llegaste al límite"
                         else -> "Mínimo"
                     }, color = if (words >= min) accent else muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     if (words in min until max) {
@@ -424,9 +480,18 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onC
             }
         }
     }
+    // Aviso del límite: arriba a la derecha, debajo de los botones, y se va solo.
+    AnimatedVisibility(limitNotice, Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(top = 60.dp, end = 20.dp),
+        enter = fadeIn() + slideInHorizontally { it / 2 }, exit = fadeOut() + slideOutHorizontally { it / 2 }) {
+        Column(Modifier.widthIn(max = 240.dp).clip(RoundedCornerShape(18.dp)).background(C.Night)
+            .padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("Llegaste al límite", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("Si llegó la inspiración, sigue escribiendo.", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+        }
+    }
     }
 
-    // Al cerrar la celebración se sigue escribiendo: puede llegar hasta el máximo si quiere.
+    // Al cerrar la celebración se sigue escribiendo, incluso pasando el máximo.
     if (celebrate) Celebrate(words, store.streak()) { celebrate = false }
 }
 
@@ -434,10 +499,12 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onC
 @Composable
 fun Ring(words: Int, min: Int, max: Int, dark: Boolean = false) {
     val left = max - words
-    val near = left <= 20
+    val near = left in 1..20
     val progress = (words.toFloat() / max).coerceIn(0f, 1f)
-    val color = when { left <= 0 -> Color(0xFFD9534F); near -> Color(0xFFE5A03A); words >= min -> if (dark) C.Lila else C.LilaDeep; else -> if (dark) Color.White else C.Ink }
-    Box(Modifier.size(if (near) 30.dp else 22.dp), contentAlignment = Alignment.Center) {
+    // Pasar el máximo no es un error (llegó la inspiración): el anillo queda lleno en lila y cuenta las de más.
+    val accent = if (dark) C.Lila else C.LilaDeep
+    val color = when { left <= 0 -> accent; near -> Color(0xFFE5A03A); words >= min -> accent; else -> if (dark) Color.White else C.Ink }
+    Box(Modifier.size(if (near || left < 0) 30.dp else 22.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
             drawArc(if (dark) Color.White.copy(alpha = 0.2f) else C.Line, 0f, 360f, false, style = stroke)
@@ -450,6 +517,7 @@ fun Ring(words: Int, min: Int, max: Int, dark: Boolean = false) {
             }
         }
         if (near) Text("$left", color = color, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+        else if (left < 0) Text("+${-left}", color = color, fontSize = if (left > -100) 10.sp else 8.sp, fontWeight = FontWeight.Medium)
     }
 }
 
