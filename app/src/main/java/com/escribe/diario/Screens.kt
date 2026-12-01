@@ -904,12 +904,7 @@ fun UpdateDialog() {
             Spacer(Modifier.height(2.dp))
             H(when { restarting -> "Reiniciando…"; ready -> "Lista la versión ${rel?.name?.removePrefix("soseol ") ?: "nueva"}"
                 failed -> "No se pudo"; else -> "Actualizando soseol" }, 26, Color.White)
-            Text(when {
-                restarting -> "soseol se cierra un momento y se vuelve a abrir sola."
-                ready -> "Al reiniciar, soseol se cierra un momento y se vuelve a abrir con la versión nueva. Tus historias se quedan."
-                failed -> Updater.status!!
-                else -> "Al terminar de descargar, soseol se reinicia para instalarse."
-            }, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center, fontSize = 15.sp)
+            if (failed) Text(Updater.status!!, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center, fontSize = 15.sp)
             val (done, total) = Updater.bytes
             if (Updater.busy && !restarting && total > 0)
                 Text("${"%.1f".format(done / 1e6)} / ${"%.1f".format(total / 1e6)} MB", color = C.Lila, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
