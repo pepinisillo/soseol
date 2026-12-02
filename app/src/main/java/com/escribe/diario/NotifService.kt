@@ -22,11 +22,29 @@ import androidx.core.app.NotificationManagerCompat
  */
 class NotifService : NotificationListenerService() {
 
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val atCutoff = Runnable { sweep(); scheduleSweep() }
+
     override fun onListenerConnected() {
-        connected = true
-        runCatching { activeNotifications?.forEach(::handle) }
+        connected = true; instance = this
+        sweep(); scheduleSweep()
     }
-    override fun onListenerDisconnected() { connected = false }
+    override fun onListenerDisconnected() { connected = false; instance = null; handler.removeCallbacks(atCutoff) }
+
+    /**
+     * Revisa las notificaciones que ya están en la barra. Hace falta al empezar el bloqueo: una que llegó antes de
+     * la hora sigue siendo la original y, si se pica, abre la app y da «visto».
+     */
+    fun sweep() { runCatching { activeNotifications?.forEach(::handle) } }
+
+    /** Programa la revisión para la próxima hora de bloqueo (hoy o mañana). */
+    private fun scheduleSweep() {
+        handler.removeCallbacks(atCutoff)
+        val now = java.time.LocalDateTime.now()
+        var at = now.toLocalDate().atTime(Store(this).cutoffHour, 0)
+        if (!at.isAfter(now)) at = at.plusDays(1)
+        handler.postDelayed(atCutoff, java.time.Duration.between(now, at).toMillis() + 1000)
+    }
     override fun onNotificationPosted(sbn: StatusBarNotification) = handle(sbn)
 
     private fun handle(sbn: StatusBarNotification) {
@@ -77,6 +95,8 @@ class NotifService : NotificationListenerService() {
 
     companion object {
         @Volatile var connected = false
+        /** El servicio conectado, para pedirle una revisión desde fuera (la revisión periódica). */
+        @Volatile var instance: NotifService? = null
         const val EXTRA_ID = "notif_id"
         const val EXTRA_PKG = "notif_pkg"
         private const val CHANNEL = "pausa"

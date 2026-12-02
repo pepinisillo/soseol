@@ -23,6 +23,8 @@ class BootReceiver : BroadcastReceiver() {
                 schedule(app)
                 BlockerService.ensureEnabled(app)
                 NotifService.rebind(app)
+                // Por si el teléfono durmió justo a la hora del bloqueo y se pasó la revisión programada.
+                NotifService.instance?.sweep()
                 // Si está activado pero no conectado («No funciona»), se reconecta. Con una pausa, por si el sistema
                 // lo estaba conectando por su cuenta al despertar a soseol; goAsync mantiene vivo el proceso mientras.
                 val done = goAsync()
