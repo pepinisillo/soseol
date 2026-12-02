@@ -28,9 +28,14 @@ object Xiaomi {
         }.getOrNull()
     }
 
-    /** La información de la app: en Xiaomi ahí mismo está el switch «Inicio automático». */
+    /**
+     * La lista de «Inicio automático» de Xiaomi, con un switch por app (en HyperOS no está en la información de
+     * la app). Si ese teléfono no la tiene, la información de la app.
+     */
     fun openAutostart(ctx: Context) {
+        val list = Intent("miui.intent.action.OP_AUTO_START").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
-        runCatching { ctx.startActivity(details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { ctx.startActivity(list) }.onFailure { runCatching { ctx.startActivity(details) } }
     }
 }

@@ -892,7 +892,7 @@ fun AutostartBanner(store: Store) {
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Activa el inicio automático", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("Xiaomi se lo quitó a soseol y sin él el bloqueo no funciona.", color = C.Muted, fontSize = 13.sp)
+            Text("Xiaomi se lo quitó a soseol al actualizarse. Busca soseol y actívalo.", color = C.Muted, fontSize = 13.sp)
         }
         Spacer(Modifier.width(10.dp))
         Pill("Activar", { Xiaomi.openAutostart(ctx) }, Modifier, height = 40.dp, hPad = 16.dp, textSize = 14)
