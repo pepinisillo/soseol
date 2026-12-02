@@ -99,7 +99,8 @@ fun App(blocked: Boolean, dismissBlocked: () -> Unit) {
     var writing by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf<Pair<String, String>?>(null) }   // tema propio: título y descripción
     var reading by remember { mutableStateOf<Long?>(null) }
-    var editing by remember { mutableStateOf<Long?>(null) }   // historia guardada que se está continuando o corrigiendo
+    var editing by remember { mutableStateOf<Long?>(null) }
+    var editAt by remember { mutableStateOf<Int?>(null) }   // dónde poner el cursor (doble toque al leer)   // historia guardada que se está continuando o corrigiendo
     var tick by remember { mutableIntStateOf(0) }
     var prompt by remember { mutableStateOf(store.savedPrompt()) }
     var work by remember { mutableStateOf<Work?>(null) }
@@ -161,10 +162,11 @@ fun App(blocked: Boolean, dismissBlocked: () -> Unit) {
                 // Se guarda sola; al salir vuelve a donde estaba: a la historia si se editó desde ahí, o al inicio.
                 WriteScreen(store, prompt ?: Prompt("", "", "", ""), custom,
                     onComplete = { dismissBlocked() },
-                    onBack = { tick++; writing = false; editing = null }, editing = editing?.let { store.entry(it) })
+                    onBack = { tick++; writing = false; editing = null; editAt = null }, editing = editing?.let { store.entry(it) },
+                    startAt = editAt)
             }
             reading != null -> ReadScreen(store, reading!!, onBack = { reading = null }, onChanged = { tick++ },
-                onEdit = { editing = it; writing = true }, tick = tick)
+                onEdit = { id, at -> editing = id; editAt = at; writing = true }, tick = tick)
             else -> {
                 Box(Modifier.statusBarsPadding()) {
                     when (tab) {

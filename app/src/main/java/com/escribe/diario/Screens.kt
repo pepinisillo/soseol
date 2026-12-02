@@ -39,6 +39,9 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
@@ -300,14 +303,18 @@ fun HomeScreen(store: Store, prompt: Prompt?, busy: Boolean, blocked: Boolean, t
  * en vez de una nueva; en ese caso no toca el borrador.
  */
 @Composable
-fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onComplete: () -> Unit, onBack: () -> Unit, editing: Entry? = null) {
+fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onComplete: () -> Unit, onBack: () -> Unit, editing: Entry? = null,
+                startAt: Int? = null) {
     val ctx = LocalContext.current
     val min = store.minWords; val max = store.maxWords
-    var field by remember { (editing?.body ?: store.draft).let { mutableStateOf(TextFieldValue(it, TextRange(it.length))) } }
+    // Con [startAt] (doble toque al leer) el cursor empieza ahí y se abre el teclado; si no, al final.
+    var field by remember { (editing?.body ?: store.draft).let { mutableStateOf(TextFieldValue(it, TextRange(startAt?.coerceIn(0, it.length) ?: it.length))) } }
+    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { if (startAt != null) runCatching { focusRequester.requestFocus() } }
     val text = field.text
     // Al picar el recuadro para editar, el cursor va al final de lo escrito (no donde cayó el dedo).
     // Solo el primer toque: ya con el teclado abierto se puede mover el cursor para corregir.
-    var jumpToEnd by remember { mutableStateOf(true) }
+    var jumpToEnd by remember { mutableStateOf(startAt == null) }
     var cover by remember { mutableStateOf(if (editing != null) editing.cover else store.draftCover) }
     var celebrate by remember { mutableStateOf(false) }
     val words = wordCount(text)
@@ -449,6 +456,7 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onC
                     jumpToEnd = false
                 },
                 Modifier.fillMaxWidth().heightIn(min = boxH).padding(horizontal = 20.dp, vertical = 18.dp)
+                    .focusRequester(focusRequester)
                     .onFocusChanged { focused = it.isFocused; if (!it.isFocused) jumpToEnd = true },
                 textStyle = TextStyle(fontFamily = Reading, fontSize = 18.sp, lineHeight = 29.sp, color = ink),
                 cursorBrush = SolidColor(accent),
@@ -580,7 +588,7 @@ fun HistoryScreen(store: Store, tick: Int, onOpen: (Long) -> Unit) {
 // ---------------------------------------------------------------- LEER (ref. Kidory)
 
 @Composable
-fun ReadScreen(store: Store, id: Long, onBack: () -> Unit, onChanged: () -> Unit, onEdit: (Long) -> Unit = {}, tick: Int = 0) {
+fun ReadScreen(store: Store, id: Long, onBack: () -> Unit, onChanged: () -> Unit, onEdit: (Long, Int?) -> Unit = { _, _ -> }, tick: Int = 0) {
     val ctx = LocalContext.current
     var e by remember(id, tick) { mutableStateOf(store.entry(id)) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -612,16 +620,20 @@ fun ReadScreen(store: Store, id: Long, onBack: () -> Unit, onChanged: () -> Unit
                 Text("  ·  ${entry.words} palabras${if (entry.seconds > 0) "  ·  ${duration(entry.seconds)}" else ""}  ·  ${prettyDate(entry.date)}", color = C.Muted, fontSize = 13.sp)
             }
             if (entry.theme.isNotBlank()) Text(entry.theme, color = C.Muted, fontStyle = FontStyle.Italic, fontSize = 15.sp)
-            Pill(if (entry.complete) "Editar" else "Continuar escribiendo", { onEdit(entry.id) }, bg = C.Soft, fg = C.Ink,
+            Pill(if (entry.complete) "Editar" else "Continuar escribiendo", { onEdit(entry.id, null) }, bg = C.Soft, fg = C.Ink,
                 height = 40.dp, hPad = 18.dp, textSize = 14, icon = Icons.Rounded.Create)
             HorizontalDivider(color = C.Line)
             val body = entry.body
+            // Doble toque en el texto: se abre para editar con el cursor justo ahí.
+            var bodyLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
             Text(buildAnnotatedString {
                 if (body.isNotEmpty()) {
                     withStyle(SpanStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 48.sp, color = C.LilaDeep)) { append(body.take(1)) }
                     append(body.drop(1))
                 }
-            }, fontFamily = Reading, fontSize = 18.sp, lineHeight = 30.sp, color = C.Ink)
+            }, Modifier.pointerInput(entry.id) {
+                detectTapGestures(onDoubleTap = { pos -> bodyLayout?.let { onEdit(entry.id, it.getOffsetForPosition(pos)) } })
+            }, fontFamily = Reading, fontSize = 18.sp, lineHeight = 30.sp, color = C.Ink, onTextLayout = { bodyLayout = it })
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = C.Line)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
