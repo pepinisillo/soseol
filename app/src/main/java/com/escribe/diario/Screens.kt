@@ -31,6 +31,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
@@ -309,10 +312,12 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onC
     val ctx = LocalContext.current
     val min = store.minWords; val max = store.maxWords
     // Con [startAt] (doble toque al leer) el cursor empieza ahí y se abre el teclado; si no, al final.
-    var field by remember { (editing?.body ?: store.draft).let { mutableStateOf(TextFieldValue(it, TextRange(startAt?.coerceIn(0, it.length) ?: it.length))) } }
+    // TextFieldState (y no TextFieldValue): con este el doble toque selecciona la palabra, como en cualquier app.
+    val field = remember { (editing?.body ?: store.draft).let { TextFieldState(it, TextRange(startAt?.coerceIn(0, it.length) ?: it.length)) } }
+    val editScope = rememberCoroutineScope()
     val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { if (startAt != null) runCatching { focusRequester.requestFocus() } }
-    val text = field.text
+    val text = field.text.toString()
     // Al picar el recuadro para editar, el cursor va al final de lo escrito (no donde cayó el dedo).
     // Solo el primer toque: ya con el teclado abierto se puede mover el cursor para corregir.
     var jumpToEnd by remember { mutableStateOf(startAt == null) }
@@ -451,18 +456,22 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onC
                 }
             }
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            BasicTextField(field, { v ->
-                    // Un toque largo para seleccionar no se mueve al final.
-                    field = if (jumpToEnd && v.text == field.text && v.selection.collapsed) v.copy(selection = TextRange(v.text.length)) else v
-                    jumpToEnd = false
-                },
+            BasicTextField(field,
                 Modifier.fillMaxWidth().heightIn(min = boxH).padding(horizontal = 20.dp, vertical = 18.dp)
                     .focusRequester(focusRequester)
-                    .onFocusChanged { focused = it.isFocused; if (!it.isFocused) jumpToEnd = true },
+                    .onFocusChanged {
+                        focused = it.isFocused
+                        if (!it.isFocused) jumpToEnd = true
+                        else if (jumpToEnd) {
+                            jumpToEnd = false
+                            // Después de que el toque puso el cursor; si fue un toque largo (hay selección) se deja.
+                            editScope.launch { delay(120); if (field.selection.collapsed) field.edit { placeCursorAtEnd() } }
+                        }
+                    },
                 textStyle = TextStyle(fontFamily = Reading, fontSize = 18.sp, lineHeight = 29.sp, color = ink),
                 cursorBrush = SolidColor(accent),
-                onTextLayout = { layout = it },
-                decorationBox = { inner ->
+                onTextLayout = { layout = it() },
+                decorator = TextFieldDecorator { inner ->
                     if (text.isEmpty()) Text("Empieza con una sola frase…", fontFamily = Reading, fontStyle = FontStyle.Italic, fontSize = 18.sp, color = muted)
                     inner()
                 })
