@@ -465,7 +465,7 @@ fun WriteScreen(store: Store, prompt: Prompt, custom: Pair<String, String>?, onC
                         else if (jumpToEnd) {
                             jumpToEnd = false
                             // Después de que el toque puso el cursor; si fue un toque largo (hay selección) se deja.
-                            editScope.launch { delay(120); if (field.selection.collapsed) field.edit { placeCursorAtEnd() } }
+                            editScope.launch { withFrameNanos { }; if (field.selection.collapsed) field.edit { placeCursorAtEnd() } }
                         }
                     },
                 textStyle = TextStyle(fontFamily = Reading, fontSize = 18.sp, lineHeight = 29.sp, color = ink),
