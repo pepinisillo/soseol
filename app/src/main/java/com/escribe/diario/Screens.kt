@@ -146,6 +146,7 @@ fun HomeScreen(store: Store, prompt: Prompt?, busy: Boolean, blocked: Boolean, t
         }
 
         UpdateBanner()
+        AutostartBanner(store)
         if (blocked && !done) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Night).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -873,6 +874,28 @@ private fun BackupSection() {
                 }
             }, height = 44.dp) },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancelar", color = C.Ink) } })
+    }
+}
+
+/**
+ * En Inicio, solo en Xiaomi y si le quitó a soseol el «Inicio automático» (lo hace al actualizarse): sin él
+ * el bloqueo y las notificaciones dejan de funcionar aunque se vean activados. Se revisa cada vez que vuelves.
+ */
+@Composable
+fun AutostartBanner(store: Store) {
+    val ctx = LocalContext.current
+    val resumed = LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value
+        .isAtLeast(Lifecycle.State.RESUMED)
+    val off = remember(resumed) { store.blockerOn && Xiaomi.autostartAllowed(ctx) == false }
+    if (!off) return
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.LilaSoft).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Activa el inicio automático", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("Xiaomi se lo quitó a soseol y sin él el bloqueo no funciona.", color = C.Muted, fontSize = 13.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Pill("Activar", { Xiaomi.openAutostart(ctx) }, Modifier, height = 40.dp, hPad = 16.dp, textSize = 14)
     }
 }
 
