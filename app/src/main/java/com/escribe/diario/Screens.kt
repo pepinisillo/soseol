@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +92,16 @@ private val ES = Locale("es", "MX")
 fun prettyDate(iso: String): String = runCatching {
     LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("d MMM yyyy", ES))
 }.getOrDefault(iso)
+
+/** Título de la tarjeta de la semana: [ago] es cuántas semanas atrás (0 = esta). */
+private fun weekTitle(ago: Int, from: LocalDate, to: LocalDate): String = when (ago) {
+    0 -> "Esta semana"
+    1 -> "Semana pasada"
+    else -> {
+        val f = DateTimeFormatter.ofPattern("d MMM", ES)
+        "${from.format(f)} – ${to.format(f)}" + if (to.year != LocalDate.now().year) " ${to.year}" else ""
+    }
+}
 
 /** Forma de arco (como las fotos de la referencia de viajes). */
 private val Arch = RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomEndPercent = 12, bottomStartPercent = 12)
@@ -233,17 +245,23 @@ fun HomeScreen(store: Store, prompt: Prompt?, busy: Boolean, blocked: Boolean, t
             enabled = !busy, icon = Icons.Rounded.Create)
         GhostPill("Escribir sobre un tema propio", { askCustom = true }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Add)
 
-        // Semana (ref. flat "Daily goal")
+        // Semana (ref. flat "Daily goal"). Se desliza hacia la derecha para ver las pasadas, hasta la de la primera historia.
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.Night).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
-            val week = (0..6).map { monday.plusDays(it.toLong()) }
+            val weeks = remember(days, monday) {
+                val first = days.minOrNull()?.let { LocalDate.parse(it) } ?: today
+                (java.time.temporal.ChronoUnit.DAYS.between(first, monday.plusDays(6)) / 7).toInt().coerceAtLeast(0) + 1
+            }
+            val pager = rememberPagerState { weeks }
+            fun weekOf(page: Int) = monday.minusWeeks(page.toLong()).let { m -> (0..6).map { m.plusDays(it.toLong()) } }
+            val week = weekOf(pager.currentPage)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                H("Esta semana", 20, Color.White, Modifier.weight(1f))
+                H(weekTitle(pager.currentPage, week.first(), week.last()), 20, Color.White, Modifier.weight(1f))
                 Tag("${week.count { it.toString() in days }}/7", C.Lila, C.OnLila)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                week.forEachIndexed { i, d ->
+            HorizontalPager(pager, pageSpacing = 20.dp, reverseLayout = true) { page -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                weekOf(page).forEachIndexed { i, d ->
                     val hit = d.toString() in days
                     val isToday = d == today
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -256,7 +274,7 @@ fun HomeScreen(store: Store, prompt: Prompt?, busy: Boolean, blocked: Boolean, t
                         Text(listOf("L", "M", "M", "J", "V", "S", "D")[i], color = if (isToday) C.Lila else C.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-            }
+            } }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
