@@ -36,10 +36,22 @@ object Covers {
         }.getOrDefault(0f)
         if (rot != 0f) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(rot) }, true)
         val dir = File(ctx.filesDir, "covers").apply { mkdirs() }
-        val out = File(dir, "${System.currentTimeMillis()}.jpg")
-        out.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        // JPEG no guarda transparencia (la pinta de negro): las que la tienen se quedan en PNG.
+        val clear = transparent(bmp)
+        val out = File(dir, "${System.currentTimeMillis()}.${if (clear) "png" else "jpg"}")
+        out.outputStream().use { bmp.compress(if (clear) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, it) }
         out.absolutePath
     }.getOrNull()
+
+    /** Si de verdad tiene algún pixel transparente: muchos PNG (capturas, p. ej.) traen canal alfa pero son opacos. */
+    private fun transparent(bmp: Bitmap): Boolean {
+        if (!bmp.hasAlpha()) return false
+        val row = IntArray(bmp.width)
+        return (0 until bmp.height).any { y ->
+            bmp.getPixels(row, 0, bmp.width, 0, y, bmp.width, 1)
+            row.any { it ushr 24 < 255 }
+        }
+    }
 
     fun load(path: String?): ImageBitmap? {
         if (path == null) return null
