@@ -1107,6 +1107,7 @@ private fun OnlineSettings(store: Store) {
 
 @Composable
 fun AppPicker(selected: Set<String>, onChange: (Set<String>) -> Unit, onDone: () -> Unit) {
+    BackHandler(onBack = onDone)   // el Atrás del teléfono regresa a Ajustes, no a Inicio
     val ctx = LocalContext.current
     val apps = remember {
         val pm = ctx.packageManager
