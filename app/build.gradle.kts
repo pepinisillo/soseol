@@ -16,8 +16,8 @@ android {
         applicationId = "com.soseol.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
         ndk { abiFilters += "arm64-v8a" }   // tu POCO (y casi todos los Android modernos)
     }
     signingConfigs {
